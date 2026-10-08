@@ -1,0 +1,116 @@
+.profile-card {
+    position: relative;
+    border-radius: var(--radius-box);
+    background-color: var(--color-board);
+    > .header > .user-avatar {
+        --avatar-initial-size: 8.4em;
+        width: 12em;
+        height: 12em;
+        float: left;
+        margin: 0 1em;
+    }
+    .avatar-button {
+        width: 12em;
+        height: 12em;
+        float: left;
+        padding: 0;
+        overflow: hidden;
+        border-radius: 50%;
+        margin: 0 1em;
+        img.user-avatar {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+    }
+    .bio {
+        clear: left;
+        white-space: pre-wrap
+    }
+    .user-status {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1em;
+        padding: 0.75em 1em;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-box);
+        background: var(--color-board-close);
+        width: 98%;
+        margin: 0.5em auto;
+
+        > p {
+            margin: 0;
+        }
+    }
+    .identity {
+        margin-left: 10em;
+    }
+    .edit {
+        position: absolute;
+        top: var(--radius-box);
+        right: var(--radius-box);
+    }
+    .linked-accounts{
+        header{
+            border-top: solid 1px var(--color-border);
+            position: relative;
+            h2 {
+                font-size: 120%;
+                line-height: 140%;
+                padding: 0;
+            }
+            button {
+                top: 0.25em;
+                right: 0.5em;
+                position: absolute;
+            }
+        }
+        .list {
+            padding: 0;
+            margin: 0 0 0.5em 0;
+            list-style-type: none;
+            li {
+                display: inline;
+                button, .provider-icon > img{
+                    margin: auto 1em auto 0;
+                    width: 5em;
+                }
+            }
+        }
+    }
+}
+
+.profile-form {
+    .avatar-preview {
+        text-align: center;
+
+        .user-avatar {
+            --avatar-initial-size: 5.6em;
+            width: 8em;
+            height: 8em;
+            margin: 1em 0;
+        }
+    }
+}
+
+.provider-modal .account-detail{
+    .provider-icon {
+        width: 5em;
+        img {
+            width: 4em;
+            height: 4em;
+            display: block;
+            margin:0 0 auto;
+        }
+    }
+}
+
+.profile-avatar-detail {
+    img {
+        border-radius: var(--radius-box);
+        display: block;
+        margin: 0.5em auto;
+        max-height: 35em;
+    }
+}

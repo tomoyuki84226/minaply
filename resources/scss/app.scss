@@ -1,0 +1,100 @@
+@use 'components/modal';
+@use 'components/login-provider-modal';
+@use 'components/user-avatar';
+@use 'components/current-user-panel';
+@use 'components/loading-spinner';
+@use 'components/default-layout';
+@use 'pages/home';
+@use 'pages/profile';
+
+:root {
+    color-scheme: dark;
+    font-family: sans-serif;
+    color: white;
+    background: black;
+    --color-text: white;
+    --color-border: #aaa;
+    --color-board: #333;
+    --color-board-close: black;
+    --z-modal: 1000;
+    --radius-box: 1em;
+    --link-in-board: blue;
+    --link-in-board-visited: purple;
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    padding: 0;
+}
+
+img,
+svg,
+video {
+    max-width: 100%;
+    height: auto;
+}
+
+button {
+    cursor: pointer;
+}
+
+form {
+    .field {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        margin-top: 0.5em;
+        margin-bottom: 0.5em;
+        > label {
+            width: 7em;
+            display: box;
+        }
+        > div {
+            border: solid 1px var(--color-border);
+            width: 100%;
+            * {
+                margin: 0;
+            }
+            input[type="text"],textarea{
+                width: 100%;
+                display: block;
+            }
+        }
+    }
+}
+
+button.button-reset {
+    background-color: transparent;
+    border-style: none;
+}
+
+h1{
+    a:link, a:visited{
+        color: var(--color-text);
+    }    
+}
+
+a {
+    text-decoration: none;
+}
+
+a[href^="http"]:after {
+    content: url('../images/out.png');
+    display: inline-block;
+    width: 1em;
+    height: 1em;
+    margin-right: 4px;
+}
+
+button.menu {
+    border-radius: 50%;
+    border-style: none;
+    width: 2em;
+    height: 2em;
+}

@@ -1,0 +1,31 @@
+.current-user-panel {
+    a {
+        color: var(--color-text);
+    }
+    .user-info {
+        border: solid 1px var(--color-border);
+        background-color: var(--color-board);
+        border-radius: 3em;
+        padding: 0.5em;
+        width: 18em;
+        display:flex;
+        justify-content: space-between;
+        align-items: center;
+        .profile {
+            .user-avatar {
+                --avatar-initial-size: 2.1em;
+                width: 3em;
+                height: 3em;
+                vertical-align: middle;
+                margin-right: 0.5em;
+            }
+        }        
+    }
+    .popup {
+        margin-bottom: 0.5em;
+        padding: 0.5em;
+    }
+    .login {
+        font-size: 110%;
+    }
+}

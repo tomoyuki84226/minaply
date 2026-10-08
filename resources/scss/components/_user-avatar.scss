@@ -1,0 +1,20 @@
+.user-avatar {
+    border: solid 1px var(--color-border);
+    border-radius: 50%;
+    object-fit: cover;
+    object-position: center;
+
+    &.fallback {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        background-color: var(--color-board-close);
+        color: var(--color-text);
+        line-height: 1;
+
+        > .initial {
+            font-size: var(--avatar-initial-size, 0.7em);
+        }
+    }
+}
