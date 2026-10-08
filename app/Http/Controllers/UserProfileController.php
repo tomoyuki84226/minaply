@@ -18,20 +18,23 @@ class UserProfileController extends Controller
             ->where('status', '!=', UserStatus::Deleted)
             ->firstOrFail();
         $isCurrentUser = $request->user()?->getAuthIdentifier() === $user->getAuthIdentifier();
+        $canViewOAuthAccounts = $isCurrentUser || $request->user()?->can('moderate') === true;
 
-        $accounts = $user->oauthAccounts()
-            ->select(['provider', 'provider_user_id'])
-            ->orderBy('provider')
-            ->get()
-            ->map(function ($account) use ($isCurrentUser): array {
-                $profile = ['provider' => $account->provider->value];
+        $accounts = $canViewOAuthAccounts
+            ? $user->oauthAccounts()
+                ->select(['provider', 'provider_user_id'])
+                ->orderBy('provider')
+                ->get()
+                ->map(function ($account) use ($isCurrentUser): array {
+                    $profile = ['provider' => $account->provider->value];
 
-                if ($isCurrentUser) {
-                    $profile['provider_user_id'] = $account->provider_user_id;
-                }
+                    if ($isCurrentUser) {
+                        $profile['provider_user_id'] = $account->provider_user_id;
+                    }
 
-                return $profile;
-            });
+                    return $profile;
+                })
+            : [];
 
         return response()->json([
             'user_id' => $user->user_id,

@@ -25,11 +25,12 @@ class UserProfileApiTest extends TestCase
             ->assertViewIs('welcome');
     }
 
-    public function test_guest_can_get_public_profile_without_provider_user_ids(): void
+    public function test_guest_can_get_public_profile_without_linked_accounts(): void
     {
         $user = User::factory()->x('private-provider-id')->discord('private-discord-id')->create([
             'user_id' => 'public-user-id',
             'display_name' => 'Public User',
+            'avatar_url' => null,
             'bio' => '公開プロフィールです。',
         ]);
 
@@ -42,10 +43,7 @@ class UserProfileApiTest extends TestCase
                 'bio' => '公開プロフィールです。',
                 'status' => 'active',
                 'is_current_user' => false,
-                'oauth_accounts' => [
-                    ['provider' => 'discord'],
-                    ['provider' => 'x'],
-                ],
+                'oauth_accounts' => [],
             ]);
     }
 
@@ -73,7 +71,33 @@ class UserProfileApiTest extends TestCase
             ->getJson(route('api.users.show', ['userId' => $profileUser->user_id]))
             ->assertOk()
             ->assertJsonPath('is_current_user', false)
+            ->assertJsonPath('oauth_accounts', []);
+    }
+
+    public function test_moderator_can_view_linked_accounts_without_provider_user_ids(): void
+    {
+        $profileUser = User::factory()->x('private-provider-id')->discord('private-discord-id')->create([
+            'user_id' => 'profile-user-id',
+        ]);
+        $moderator = User::factory()->create();
+        $moderator->moderatorMembership()->create();
+
+        $this->actingAs($moderator)
+            ->getJson(route('api.users.show', ['userId' => $profileUser->user_id]))
+            ->assertOk()
+            ->assertJsonPath('is_current_user', false)
+            ->assertJsonPath('oauth_accounts', [
+                ['provider' => 'discord'],
+                ['provider' => 'x'],
+            ])
             ->assertJsonMissingPath('oauth_accounts.0.provider_user_id');
+
+        $moderator->update(['status' => UserStatus::Suspended]);
+
+        $this->actingAs($moderator)
+            ->getJson(route('api.users.show', ['userId' => $profileUser->user_id]))
+            ->assertOk()
+            ->assertJsonPath('oauth_accounts', []);
     }
 
     public function test_missing_or_deleted_profile_returns_not_found(): void

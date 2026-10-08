@@ -398,29 +398,31 @@ export default function ProfilePage() {
                     </section>
                 )}
 
-                <section className="linked-accounts" aria-labelledby="accounts-heading">
-                    <header className="header">
-                        <h2 id="accounts-heading">連携中のアカウント</h2>
-                        {user.is_current_user && user.oauth_accounts.length < Object.keys(providerDetails).length && (
-                            <button type="button" onClick={() => setLoginOpen(true)}>連携を追加</button>
-                        )}
-                    </header>
-                    <ul className="list">
-                        {user.oauth_accounts.map((account) => {
-                            const provider = providerDetails[account.provider];
-                            const icon = <span className={`provider-icon ${account.provider}`}><img src={provider.icon} alt="" /></span>;
-                            return (
-                                <li key={account.provider}>
-                                    {user.is_current_user ? (
-                                        <button className="button-reset" type="button" aria-label={`${provider.label}の連携情報`} onClick={() => setSelectedAccount(account)}>{icon}</button>
-                                    ) : (
-                                        <span className="provider" aria-label={provider.label}>{icon}</span>
-                                    )}
-                                </li>
-                            );
-                        })}
-                    </ul>
-                </section>
+                {(user.is_current_user || currentUser?.is_moderator) && (
+                    <section className="linked-accounts" aria-labelledby="accounts-heading">
+                        <header className="header">
+                            <h2 id="accounts-heading">連携中のアカウント</h2>
+                            {user.is_current_user && user.oauth_accounts.length < Object.keys(providerDetails).length && (
+                                <button type="button" onClick={() => setLoginOpen(true)}>連携を追加</button>
+                            )}
+                        </header>
+                        <ul className="list">
+                            {user.oauth_accounts.map((account) => {
+                                const provider = providerDetails[account.provider];
+                                const icon = <span className={`provider-icon ${account.provider}`}><img src={provider.icon} alt="" /></span>;
+                                return (
+                                    <li key={account.provider}>
+                                        {user.is_current_user ? (
+                                            <button className="button-reset" type="button" aria-label={`${provider.label}の連携情報`} onClick={() => setSelectedAccount(account)}>{icon}</button>
+                                        ) : (
+                                            <span className="provider" aria-label={provider.label}>{icon}</span>
+                                        )}
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    </section>
+                )}
             </article>
         </main>
     </>);
