@@ -56,13 +56,14 @@ export default function PlyForm({ cardId, initialRating, onPosted }: PlyFormProp
                 {[0, 1, 2, 3, 4, 5].map((value) => <option key={value} value={value}>{value}</option>)}
             </select>
             <label htmlFor="card-ply">ply</label>
-            <textarea id="card-ply" value={body} onChange={(event) => setBody(event.target.value)} required maxLength={2000} rows={5} />
             <AttachmentPicker
                 key={attachmentPickerKey}
                 inputId="ply-attachments"
                 disabled={isPosting}
                 onChange={setAttachments}
-            />
+            >
+                <textarea id="card-ply" value={body} onChange={(event) => setBody(event.target.value)} required maxLength={2000} rows={5} />
+            </AttachmentPicker>
             {error && <p className="field-error">{error}</p>}
             <button type="submit" disabled={isPosting}>{isPosting ? '投稿しています…' : 'plyを投稿'}</button>
         </form>

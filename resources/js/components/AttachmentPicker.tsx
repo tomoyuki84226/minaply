@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
-import type { DragEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 
 type PendingAttachment = {
     id: string;
@@ -9,6 +8,7 @@ type PendingAttachment = {
 };
 
 type AttachmentPickerProps = {
+    children: ReactNode;
     inputId: string;
     disabled: boolean;
     onChange: (files: File[]) => void;
@@ -16,9 +16,8 @@ type AttachmentPickerProps = {
 
 let pendingAttachmentSequence = 0;
 
-export default function AttachmentPicker({ inputId, disabled, onChange }: AttachmentPickerProps) {
+export default function AttachmentPicker({ children, inputId, disabled, onChange }: AttachmentPickerProps) {
     const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
-    const [isDragging, setIsDragging] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const attachmentsRef = useRef(attachments);
     attachmentsRef.current = attachments;
@@ -68,23 +67,24 @@ export default function AttachmentPicker({ inputId, disabled, onChange }: Attach
     };
 
     const dropAttachments = (event: DragEvent<HTMLElement>) => {
+        if (!event.dataTransfer.types.includes('Files')) return;
+
         event.preventDefault();
-        setIsDragging(false);
         addAttachments(Array.from(event.dataTransfer.files));
+    };
+
+    const allowFileDrop = (event: DragEvent<HTMLElement>) => {
+        if (event.dataTransfer.types.includes('Files')) event.preventDefault();
     };
 
     return (
         <section
-            className={isDragging ? 'attachment-picker is-dragging' : 'attachment-picker'}
-            aria-label="添付ファイル"
-            onDragEnter={(event) => {
-                event.preventDefault();
-                if (!disabled && !isLimitReached) setIsDragging(true);
-            }}
-            onDragOver={(event) => event.preventDefault()}
-            onDragLeave={() => setIsDragging(false)}
+            className="attachment-picker"
+            onDragEnter={allowFileDrop}
+            onDragOver={allowFileDrop}
             onDrop={dropAttachments}
         >
+            {children}
             {attachments.length > 0 && (
                 <ul className="items" aria-label="投稿予定の添付ファイル">
                     {attachments.map((attachment) => (

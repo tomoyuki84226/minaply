@@ -49,13 +49,14 @@ export default function PlyCommentForm({ plyId, onPosted }: PlyCommentFormProps)
     return (
         <form className="ply-comment-form" onSubmit={postComment}>
             <label htmlFor="ply-comment">コメント</label>
-            <textarea id="ply-comment" value={body} onChange={(event) => setBody(event.target.value)} required maxLength={2000} rows={5} />
             <AttachmentPicker
                 key={attachmentPickerKey}
                 inputId="comment-attachments"
                 disabled={isPosting}
                 onChange={setAttachments}
-            />
+            >
+                <textarea id="ply-comment" value={body} onChange={(event) => setBody(event.target.value)} required maxLength={2000} rows={5} />
+            </AttachmentPicker>
             <button type="submit" disabled={isPosting}>{isPosting ? '投稿しています…' : 'コメントを投稿'}</button>
         </form>
     );

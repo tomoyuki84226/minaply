@@ -1,13 +1,6 @@
 .attachment-picker {
     display: grid;
     gap: 0.5rem;
-    padding: 0.75rem;
-    border: 1px dashed var(--color-border);
-    border-radius: 0.5rem;
-
-    &.is-dragging {
-        background: var(--color-board-close);
-    }
 
     > .file-input {
         display: none;
