@@ -53,11 +53,11 @@ sudo systemctl enable --now pgbouncer
 
 アプリケーションで通常のトランザクションを行う処理は `db_transaction()` を使用し、コールバックへ渡される `pgsql` 接続を使用する。通常の行ロック、savepoint、複数テーブルの更新はPgBouncer経由で実行する。
 
-`pgsql` 接続では `PDO::ATTR_EMULATE_PREPARES = true` とする。PHP/PDOが発行する個別の `DEALLOCATE` によってtransaction pooling内のトランザクションが失敗することを避けるため、server-side prepared statementは使用しない。
+`pgsql` 接続では `PDO::ATTR_EMULATE_PREPARES` を指定せず、native prepared statementを使用する。transaction poolingでprepared statementを利用できるよう、PgBouncerには `max_prepared_statements = 100` を設定する。
 
 PostgreSQLへ直接接続するトランザクションのために `db_direct_transaction()` を用意する。これは、セッション単位の一時テーブル、セッションレベルのアドバイザリーロック、セッション状態へ依存する `SET` など、PgBouncerのtransaction poolingと両立しない処理に限って使用する。通常のトランザクションを負荷や頻度だけを理由に直接接続へ切り替えない。
 
-PgBouncer 1.25では、Laravel以外のクライアントがプロトコルレベルの名前付きprepared statementを使用する場合に備えて `max_prepared_statements = 100` を設定する。LaravelのPDO接続は前述のとおりemulated preparesを使用するため、この機能には依存しない。
+PgBouncer 1.25では、LaravelのPDO接続など、クライアントがプロトコルレベルの名前付きprepared statementを使用できるように `max_prepared_statements = 100` を設定する。
 
 ## 接続数
 
