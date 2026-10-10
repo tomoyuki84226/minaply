@@ -8,12 +8,10 @@ type PlyCommentFormProps = {
 
 export default function PlyCommentForm({ plyId, onPosted }: PlyCommentFormProps) {
     const [body, setBody] = useState('');
-    const [error, setError] = useState('');
     const [isPosting, setIsPosting] = useState(false);
 
     const postComment = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
-        setError('');
         setIsPosting(true);
 
         try {
@@ -28,7 +26,7 @@ export default function PlyCommentForm({ plyId, onPosted }: PlyCommentFormProps)
             });
             if (!response.ok) {
                 const data = await response.json().catch(() => null) as { message?: string; errors?: { body?: string[] } } | null;
-                setError(data?.errors?.body?.[0] ?? data?.message ?? 'コメントを投稿できませんでした。');
+                alert(data?.errors?.body?.[0] ?? data?.message ?? 'コメントを投稿できませんでした。');
                 return;
             }
 
@@ -45,7 +43,6 @@ export default function PlyCommentForm({ plyId, onPosted }: PlyCommentFormProps)
         <form className="ply-comment-form" onSubmit={postComment}>
             <label htmlFor="ply-comment">コメント</label>
             <textarea id="ply-comment" value={body} onChange={(event) => setBody(event.target.value)} required maxLength={2000} rows={5} />
-            {error && <p className="field-error">{error}</p>}
             <button type="submit" disabled={isPosting}>{isPosting ? '投稿しています…' : 'コメントを投稿'}</button>
         </form>
     );

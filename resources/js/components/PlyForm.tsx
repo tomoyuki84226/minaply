@@ -24,15 +24,22 @@ export default function PlyForm({ cardId, initialRating, onPosted }: PlyFormProp
     const [isDraggingAttachments, setIsDraggingAttachments] = useState(false);
     const [error, setError] = useState('');
     const [isPosting, setIsPosting] = useState(false);
+    const fileInputRef = useRef<HTMLInputElement>(null);
     const attachmentsRef = useRef(attachments);
     attachmentsRef.current = attachments;
+
+    const isAttachmentLimitReached = attachments.some((attachment) => attachment.mediaType === 'video')
+        || attachments.length >= 2;
 
     useEffect(() => () => {
         revokePreviewUrls(attachmentsRef.current);
     }, []);
 
     const addAttachments = (files: File[]) => {
-        const next = files.map((file): PendingAttachment => {
+        if (isAttachmentLimitReached) return;
+
+        const acceptedFiles = selectAttachments(files, attachments);
+        const next = acceptedFiles.map((file): PendingAttachment => {
             const mediaType = file.type.startsWith('video/') ? 'video' : 'image';
 
             return {
@@ -71,7 +78,6 @@ export default function PlyForm({ cardId, initialRating, onPosted }: PlyFormProp
 
     const postPly = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
-        const form = event.currentTarget;
         setError('');
         setIsPosting(true);
 
@@ -97,8 +103,7 @@ export default function PlyForm({ cardId, initialRating, onPosted }: PlyFormProp
                 revokePreviewUrls(current);
                 return [];
             });
-            const fileInput = form.elements.namedItem('attachments') as HTMLInputElement | null;
-            if (fileInput) fileInput.value = '';
+            if (fileInputRef.current) fileInputRef.current.value = '';
             await onPosted();
         } catch {
             alert('plyを投稿できませんでした。');
@@ -107,11 +112,11 @@ export default function PlyForm({ cardId, initialRating, onPosted }: PlyFormProp
         }
     };
 
-    const dropAttachments = (event: DragEvent<HTMLLabelElement>) => {
+    const dropAttachments = (event: DragEvent<HTMLDivElement>) => {
         event.preventDefault();
         setIsDraggingAttachments(false);
 
-        if (!isPosting) {
+        if (!isPosting && !isAttachmentLimitReached) {
             addAttachments(Array.from(event.dataTransfer.files));
         }
     };
@@ -123,52 +128,79 @@ export default function PlyForm({ cardId, initialRating, onPosted }: PlyFormProp
                 {[0, 1, 2, 3, 4, 5].map((value) => <option key={value} value={value}>{value}</option>)}
             </select>
             <label htmlFor="card-ply">ply</label>
-            <textarea id="card-ply" value={body} onChange={(event) => setBody(event.target.value)} required maxLength={2000} rows={5} />
-            <label
+            <div
                 className={isDraggingAttachments ? 'drop-zone is-dragging' : 'drop-zone'}
-                htmlFor="ply-attachments"
                 onDragEnter={(event) => {
                     event.preventDefault();
-                    if (!isPosting) setIsDraggingAttachments(true);
+                    if (!isPosting && !isAttachmentLimitReached) setIsDraggingAttachments(true);
                 }}
                 onDragOver={(event) => event.preventDefault()}
                 onDragLeave={() => setIsDraggingAttachments(false)}
                 onDrop={dropAttachments}
             >
-                画像・動画を選択、またはここへドロップ (画像2枚まで、または動画1本)
+                <textarea id="card-ply" value={body} onChange={(event) => setBody(event.target.value)} required maxLength={2000} rows={5} />
+                {attachments.length > 0 && (
+                    <ul className="pending-attachments" aria-label="投稿予定の添付ファイル">
+                        {attachments.map((attachment) => (
+                            <li key={attachment.id}>
+                                <div className="media">
+                                    {attachment.previewUrl
+                                        ? <img src={attachment.previewUrl} alt={attachment.mediaType === 'video' ? `${attachment.file.name}の動画サムネイル` : `${attachment.file.name}のプレビュー`} />
+                                        : <p>動画のサムネイルを作成しています…</p>}
+                                    {attachment.mediaType === 'video' && <span className="media-type">動画</span>}
+                                    <button type="button" onClick={() => removeAttachment(attachment.id)} disabled={isPosting}>削除</button>
+                                </div>
+                            </li>
+                        ))}
+                    </ul>
+                )}
                 <input
+                    ref={fileInputRef}
                     id="ply-attachments"
                     name="attachments"
+                    className="file-input"
                     type="file"
                     accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"
                     multiple
-                    disabled={isPosting}
+                    disabled={isPosting || isAttachmentLimitReached}
                     onChange={(event) => {
                         addAttachments(Array.from(event.target.files ?? []));
                         event.target.value = '';
                     }}
                 />
-            </label>
-            {attachments.length > 0 && (
-                <ul className="pending-attachments" aria-label="投稿予定の添付ファイル">
-                    {attachments.map((attachment) => (
-                        <li key={attachment.id}>
-                            <div className="media">
-                                {attachment.previewUrl
-                                    ? <img src={attachment.previewUrl} alt={attachment.mediaType === 'video' ? `${attachment.file.name}の動画サムネイル` : `${attachment.file.name}のプレビュー`} />
-                                    : <p>動画のサムネイルを作成しています…</p>}
-                                {attachment.mediaType === 'video' && <span className="media-type">動画</span>}
-                            </div>
-                            <span className="name">{attachment.file.name}</span>
-                            <button type="button" onClick={() => removeAttachment(attachment.id)} disabled={isPosting}>削除</button>
-                        </li>
-                    ))}
-                </ul>
-            )}
+            </div>
             {error && <p className="field-error">{error}</p>}
+            <button
+                type="button"
+                className="add-attachment"
+                disabled={isPosting || isAttachmentLimitReached}
+                onClick={() => fileInputRef.current?.click()}
+            >
+                画像・動画を追加
+            </button>
             <button type="submit" disabled={isPosting}>{isPosting ? '投稿しています…' : 'plyを投稿'}</button>
         </form>
     );
+}
+
+function selectAttachments(files: File[], current: PendingAttachment[]): File[] {
+    const supportedFiles = files.filter((file) => [
+        'image/jpeg',
+        'image/png',
+        'image/webp',
+        'video/mp4',
+        'video/webm',
+    ].includes(file.type));
+
+    if (current.some((attachment) => attachment.mediaType === 'video') || current.length >= 2) return [];
+
+    if (current.length === 0 && supportedFiles[0]?.type.startsWith('video/')) {
+        return [supportedFiles[0]];
+    }
+
+    return supportedFiles
+        .filter((file) => file.type.startsWith('image/'))
+        .slice(0, 2 - current.length);
 }
 
 function revokePreviewUrls(attachments: PendingAttachment[]) {
