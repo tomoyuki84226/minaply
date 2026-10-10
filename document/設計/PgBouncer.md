@@ -59,6 +59,8 @@ PostgreSQLへ直接接続するトランザクションのために `db_direct_t
 
 PgBouncer 1.25では、LaravelのPDO接続など、クライアントがプロトコルレベルの名前付きprepared statementを使用できるように `max_prepared_statements = 100` を設定する。
 
+PHPのディストリビューション公式ビルドでは native prepared statement を使用する前提の機能がビルドで無効になっている場合がある。dnf系では [test-php-pglib.sh](./test-php-pglib.sh) を実行して検査して、不足があれば [rebuild-php.sh](./rebuild-php.sh) でビルドし直す。アップデートで上書きされる可能性があるので、機会のたびに検査を実施する。
+
 ## 接続数
 
 Vagrant環境の初期値は次の考え方とする。
