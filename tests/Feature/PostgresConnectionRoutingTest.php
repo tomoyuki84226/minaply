@@ -21,7 +21,7 @@ class PostgresConnectionRoutingTest extends TestCase
         $this->assertSame($pooled['host'], $direct['host']);
         $this->assertSame($pooled['database'], $direct['database']);
         $this->assertTrue($pooled['options'][\PDO::ATTR_PERSISTENT]);
-        $this->assertTrue($pooled['options'][\PDO::ATTR_EMULATE_PREPARES]);
+        $this->assertArrayNotHasKey(\PDO::ATTR_EMULATE_PREPARES, $pooled['options']);
         $this->assertArrayNotHasKey('options', $direct);
     }
 
