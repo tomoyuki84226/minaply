@@ -52,7 +52,7 @@ export default function MediaAttachments({ attachments }: { attachments: Attachm
                     <img src={selectedAttachment.url} alt="添付画像" />
                 )}
                 {selectedAttachment?.media_type === 'video' && (
-                    <video controls preload="metadata" poster={selectedAttachment.thumbnail_url ?? undefined}>
+                    <video autoPlay controls preload="metadata" poster={selectedAttachment.thumbnail_url ?? undefined}>
                         <source src={selectedAttachment.url} type={selectedAttachment.mime_type} />
                         動画を再生できません。
                     </video>
