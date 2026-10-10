@@ -84,7 +84,7 @@ a {
     text-decoration: none;
 }
 
-.unconfirmet a, a.goto{
+.unconfirmet a:after, a.goto:after{
     content: url('../images/out.png');
     display: inline-block;
     width: 1em;
