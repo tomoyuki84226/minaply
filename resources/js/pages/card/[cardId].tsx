@@ -87,7 +87,7 @@ export default function CardPage() {
     return (
         <main className="card-page">
             <h1>カード</h1>
-            <LinkCardView card={card} />
+            <LinkCardView card={card} href={card.url} />
             {currentUser ? (
                 <section className="ply-entry" aria-labelledby="ply-entry-title">
                     <h2 id="ply-entry-title">plyを投稿</h2>
