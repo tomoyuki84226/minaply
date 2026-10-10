@@ -12,7 +12,7 @@ class Ply extends Model
 
     protected $table = 'plys';
 
-    protected $fillable = ['ply_id', 'link_card_id', 'user_id', 'body'];
+    protected $fillable = ['ply_id', 'link_card_id', 'user_id', 'post_request_context_id', 'body'];
 
     public function getRouteKeyName(): string
     {
@@ -29,6 +29,12 @@ class Ply extends Model
     public function card(): BelongsTo
     {
         return $this->belongsTo(LinkCard::class, 'link_card_id');
+    }
+
+    /** @return BelongsTo<PostRequestContext, $this> */
+    public function postRequestContext(): BelongsTo
+    {
+        return $this->belongsTo(PostRequestContext::class);
     }
 
     /** @return HasMany<PlyAttachment, $this> */

@@ -3,6 +3,9 @@
 namespace Tests\Feature;
 
 use App\Models\LinkCard;
+use App\Models\Ply;
+use App\Models\PlyComment;
+use App\Models\PostRequestContext;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -311,6 +314,48 @@ class LinkCardApiTest extends TestCase
             ->assertJsonPath('comments.0.user.display_name', 'Comment User');
 
         $this->assertDatabaseCount('ply_comments', 1);
+    }
+
+    public function test_ply_and_comment_record_separate_request_contexts_that_can_expire(): void
+    {
+        $user = User::factory()->create();
+        $card = LinkCard::query()->create([
+            'url_hash' => str_repeat('9', 64),
+            'url' => 'https://example.com/request-context',
+            'domain' => 'example.com',
+            'description' => 'Request context card',
+        ]);
+
+        $plyResponse = $this->actingAs($user)
+            ->withHeader('User-Agent', 'Minaply context test')
+            ->withServerVariables(['REMOTE_ADDR' => '203.0.113.10'])
+            ->postJson(route('api.cards.plys.store', $card), [
+                'body' => 'コンテキスト付きply',
+                'rating' => 3,
+            ])
+            ->assertCreated();
+        $plyId = $plyResponse->json('id');
+        $browserIdCookie = $plyResponse->getCookie('browser_id');
+        $this->assertNotNull($browserIdCookie);
+
+        $this->actingAs($user)
+            ->postJson(route('api.plys.comments.store', $plyId), ['body' => 'コンテキスト付きコメント'])
+            ->assertCreated();
+
+        $ply = Ply::query()->where('ply_id', $plyId)->sole();
+        $comment = PlyComment::query()->sole();
+        $plyContext = PostRequestContext::query()->findOrFail($ply->post_request_context_id);
+
+        $this->assertNotSame($ply->post_request_context_id, $comment->post_request_context_id);
+        $this->assertSame(hash('sha256', $browserIdCookie->getValue()), $plyContext->browser_id_hash);
+        $this->assertSame('203.0.113.10', $plyContext->ip_address);
+        $this->assertSame('Minaply context test', $plyContext->user_agent);
+        $this->assertMatchesRegularExpression('/^[0-9a-f-]{36}$/', $plyContext->request_id);
+
+        PostRequestContext::query()->delete();
+
+        $this->assertNull($ply->fresh()->post_request_context_id);
+        $this->assertNull($comment->fresh()->post_request_context_id);
     }
 
     public function test_guest_cannot_register_card_or_post_ply(): void

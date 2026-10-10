@@ -34,11 +34,25 @@ return new class extends Migration
             $table->primary(['user_id', 'link_card_id']);
         });
 
+        Schema::create('post_request_contexts', function (Blueprint $table) {
+            $table->id();
+            $table->uuid('request_id');
+            $table->ipAddress('ip_address')->nullable();
+            $table->char('browser_id_hash', 64);
+            $table->text('user_agent')->nullable();
+            $table->timestampTz('created_at')->useCurrent();
+
+            $table->index('request_id');
+            $table->index('browser_id_hash');
+            $table->index('created_at');
+        });
+
         Schema::create('plys', function (Blueprint $table) {
             $table->id();
             $table->string('ply_id', 22)->unique();
             $table->foreignId('link_card_id')->constrained()->cascadeOnDelete();
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('post_request_context_id')->nullable()->constrained()->nullOnDelete();
             $table->text('body');
             $table->timestamp('created_at')->useCurrent();
 
@@ -60,6 +74,7 @@ return new class extends Migration
             $table->string('comment_id', 22)->unique();
             $table->foreignId('ply_id')->constrained('plys')->cascadeOnDelete();
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('post_request_context_id')->nullable()->constrained()->nullOnDelete();
             $table->text('body');
             $table->timestamp('created_at')->useCurrent();
 
@@ -73,6 +88,7 @@ return new class extends Migration
         Schema::dropIfExists('ply_comments');
         Schema::dropIfExists('ply_attachments');
         Schema::dropIfExists('plys');
+        Schema::dropIfExists('post_request_contexts');
         Schema::dropIfExists('link_card_ratings');
         Schema::dropIfExists('link_card_sources');
         Schema::dropIfExists('link_cards');

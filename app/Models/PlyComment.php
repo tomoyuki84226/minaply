@@ -9,7 +9,7 @@ class PlyComment extends Model
 {
     public const UPDATED_AT = null;
 
-    protected $fillable = ['comment_id', 'ply_id', 'user_id', 'body'];
+    protected $fillable = ['comment_id', 'ply_id', 'user_id', 'post_request_context_id', 'body'];
 
     /** @return BelongsTo<Ply, $this> */
     public function ply(): BelongsTo
@@ -21,5 +21,11 @@ class PlyComment extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /** @return BelongsTo<PostRequestContext, $this> */
+    public function postRequestContext(): BelongsTo
+    {
+        return $this->belongsTo(PostRequestContext::class);
     }
 }

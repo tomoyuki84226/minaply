@@ -9,6 +9,7 @@ use App\Models\Ply;
 use App\Models\PlyAttachment;
 use App\Models\PlyComment;
 use App\Models\User;
+use App\Services\PostRequestContextRecorder;
 use App\Support\IdGenerator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -20,6 +21,8 @@ use Throwable;
 
 class PlyController extends Controller
 {
+    public function __construct(private readonly PostRequestContextRecorder $contextRecorder) {}
+
     public function feed(): JsonResponse
     {
         $plys = Ply::query()
@@ -121,6 +124,7 @@ class PlyController extends Controller
 
         try {
             $ply = db_transaction(function (string $connection) use ($request, $validated, $linkCard, $user, &$storedPaths): Ply {
+                $context = $this->contextRecorder->record($connection, $request);
                 $now = now();
                 DB::connection($connection)->table('link_card_ratings')->upsert([[
                     'user_id' => $user->id,
@@ -134,6 +138,7 @@ class PlyController extends Controller
                     'ply_id' => IdGenerator::generate(),
                     'link_card_id' => $linkCard->id,
                     'user_id' => $user->id,
+                    'post_request_context_id' => $context->id,
                     'body' => $validated['body'],
                 ]);
 

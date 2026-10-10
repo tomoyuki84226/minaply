@@ -26,6 +26,14 @@
 * plyにはコメントを投稿できる。コメントには投稿者のアバターと名前を表示する。
 * plyとコメントの投稿にはログインを必要とし、閲覧は公開する。
 
+## 投稿時の識別情報
+
+* plyとコメントの投稿時に、IPアドレス、User-Agent、`browser_id`、`request_id` を本文から分離した `post_request_contexts` へ保存する。
+* `post_request_contexts` を先に作成し、その連番IDを `plys.post_request_context_id` または `ply_comments.post_request_context_id` に保存する。
+* `browser_id` の生値は保存せず、SHA-256ハッシュを保存する。IPアドレスにはPostgreSQLの `inet` 型を使用する。
+* `post_request_context_id` は nullable とし、保存期限を過ぎたコンテキストを削除した場合は外部キーをnullにする。plyとコメント自体は削除しない。
+* コンテキストは一般のply・コメント取得処理では参照しない。
+
 ## 本文内のURL
 
 * ply本文とコメント本文には共通のURLリンク化処理を使用する。
