@@ -16,7 +16,7 @@ export default function PlyCommentView({ comment }: { comment: PlyComment }) {
                     {new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(comment.created_at))}
                 </time>
             </header>
-            <p className="body"><AutoLinkText text={comment.body} /></p>
+            <p className="body unconfirmet"><AutoLinkText text={comment.body} /></p>
             <TextLinkCards text={comment.body} />
         </article>
     );

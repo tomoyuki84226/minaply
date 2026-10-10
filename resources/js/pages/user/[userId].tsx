@@ -384,7 +384,7 @@ export default function ProfilePage() {
                 </header>
 
                 <section className="bio">
-                    <p>{user.bio ? linkifyBio(user.bio) : '自己紹介はまだありません。'}</p>
+                    <p className="unconfirmet">{user.bio ? linkifyBio(user.bio) : '自己紹介はまだありません。'}</p>
                 </section>
 
                 {(user.status === 'suspended' || currentUser?.is_moderator) && (

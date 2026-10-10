@@ -19,7 +19,7 @@ export default function PlyView({ ply, to }: PlyViewProps) {
                 </Link>
                 <strong>評価: {ply.rating}</strong>
             </header>
-            <p className="body"><AutoLinkText text={ply.body} /></p>
+            <p className="body unconfirmet"><AutoLinkText text={ply.body} /></p>
             <TextLinkCards text={ply.body} />
             {ply.attachments.length > 0 && (
                 <div className="attachments">
