@@ -84,7 +84,7 @@ a {
     text-decoration: none;
 }
 
-a[href^="http"]:after {
+.unconfirmet a, a.goto{
     content: url('../images/out.png');
     display: inline-block;
     width: 1em;
