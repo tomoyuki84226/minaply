@@ -7,6 +7,19 @@ export type LinkCard = {
     created_at: string;
 };
 
+export type Attachment = {
+    id: string;
+    media_type: 'image' | 'video';
+    url: string;
+    thumbnail_url: string | null;
+    mime_type: string;
+    size: number;
+    width: number | null;
+    height: number | null;
+    duration_ms: number | null;
+    status: 'pending' | 'processing' | 'ready' | 'failed';
+};
+
 export type Ply = {
     id: string;
     body: string;
@@ -17,13 +30,7 @@ export type Ply = {
         display_name: string | null;
         avatar_url: string | null;
     };
-    attachments: Array<{
-        id: number;
-        media_type: 'image' | 'video';
-        url: string;
-        mime_type: string;
-        size: number;
-    }>;
+    attachments: Attachment[];
 };
 
 export type PlyComment = {
@@ -35,6 +42,7 @@ export type PlyComment = {
         display_name: string | null;
         avatar_url: string | null;
     };
+    attachments: Attachment[];
 };
 
 export type FeedItem = {

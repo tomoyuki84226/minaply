@@ -1,0 +1,63 @@
+import { useState } from 'react';
+import type { Attachment } from '../types/link-card';
+import Modal from './Modal';
+
+export default function MediaAttachments({ attachments }: { attachments: Attachment[] }) {
+    const [selectedAttachment, setSelectedAttachment] = useState<Attachment | null>(null);
+
+    if (attachments.length === 0) return null;
+
+    return (
+        <>
+            <div className="media-attachments">
+                {attachments.map((attachment) => {
+                    if (attachment.status === 'failed' && attachment.media_type === 'video') {
+                        return <p key={attachment.id} className="status">サムネイルを作成できませんでした。</p>;
+                    }
+
+                    const source = attachment.thumbnail_url
+                        ?? (attachment.media_type === 'image' ? attachment.url : null);
+
+                    if (!source) {
+                        return <p key={attachment.id} className="status">サムネイルを処理しています…</p>;
+                    }
+
+                    return (
+                        <button
+                            key={attachment.id}
+                            className="thumbnail"
+                            type="button"
+                            aria-label={attachment.media_type === 'video' ? '動画を表示' : '元の画像を表示'}
+                            onClick={() => setSelectedAttachment(attachment)}
+                        >
+                            <img
+                                src={source}
+                                alt={attachment.media_type === 'video'
+                                    ? '添付動画のサムネイル'
+                                    : attachment.thumbnail_url ? '添付画像のサムネイル' : '添付画像'}
+                                loading="lazy"
+                            />
+                            {attachment.media_type === 'video' && <span className="media-type">動画</span>}
+                        </button>
+                    );
+                })}
+            </div>
+            <Modal
+                className="media-viewer"
+                isOpen={selectedAttachment !== null}
+                onClose={() => setSelectedAttachment(null)}
+                title={selectedAttachment?.media_type === 'video' ? '動画' : '画像'}
+            >
+                {selectedAttachment?.media_type === 'image' && (
+                    <img src={selectedAttachment.url} alt="添付画像" />
+                )}
+                {selectedAttachment?.media_type === 'video' && (
+                    <video controls preload="metadata" poster={selectedAttachment.thumbnail_url ?? undefined}>
+                        <source src={selectedAttachment.url} type={selectedAttachment.mime_type} />
+                        動画を再生できません。
+                    </video>
+                )}
+            </Modal>
+        </>
+    );
+}

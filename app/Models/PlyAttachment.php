@@ -8,7 +8,26 @@ class PlyAttachment extends Model
 {
     public const UPDATED_AT = null;
 
-    protected $fillable = ['ply_id', 'media_type', 'path', 'mime_type', 'size'];
+    protected $fillable = [
+        'attachment_id',
+        'ply_id',
+        'media_type',
+        'path',
+        'thumbnail_path',
+        'mime_type',
+        'size',
+        'thumbnail_size',
+        'width',
+        'height',
+        'duration_ms',
+        'status',
+    ];
 
-    protected $casts = ['size' => 'integer'];
+    protected $casts = [
+        'size' => 'integer',
+        'thumbnail_size' => 'integer',
+        'width' => 'integer',
+        'height' => 'integer',
+        'duration_ms' => 'integer',
+    ];
 }

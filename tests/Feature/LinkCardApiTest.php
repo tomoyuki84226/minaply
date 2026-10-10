@@ -2,15 +2,21 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\ProcessAttachmentThumbnail;
 use App\Models\LinkCard;
 use App\Models\Ply;
+use App\Models\PlyAttachment;
 use App\Models\PlyComment;
 use App\Models\PostRequestContext;
 use App\Models\User;
+use App\Services\AttachmentThumbnailProcessor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use RuntimeException;
+use Symfony\Component\Process\Process as SystemProcess;
 use Tests\TestCase;
 
 class LinkCardApiTest extends TestCase
@@ -223,6 +229,7 @@ class LinkCardApiTest extends TestCase
     public function test_ply_accepts_two_images_and_rejects_video_mixed_with_image(): void
     {
         Storage::fake('public');
+        Queue::fake();
         $user = User::factory()->create();
         $card = LinkCard::query()->create([
             'url_hash' => str_repeat('b', 64),
@@ -241,6 +248,7 @@ class LinkCardApiTest extends TestCase
         ], ['Accept' => 'application/json'])->assertCreated();
 
         $this->assertDatabaseCount('ply_attachments', 2);
+        Queue::assertPushed(ProcessAttachmentThumbnail::class, 2);
 
         $this->actingAs($user)->post(route('api.cards.plys.store', $card), [
             'body' => '混在コメント',
@@ -252,6 +260,175 @@ class LinkCardApiTest extends TestCase
         ], ['Accept' => 'application/json'])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('attachments');
+    }
+
+    public function test_comment_accepts_the_same_attachments_as_ply_and_exposes_processing_state(): void
+    {
+        Storage::fake('public');
+        Queue::fake();
+        $user = User::factory()->create();
+        $card = LinkCard::query()->create([
+            'url_hash' => str_repeat('7', 64),
+            'url' => 'https://example.com/comment-attachments',
+            'domain' => 'example.com',
+            'description' => 'Comment attachment card',
+        ]);
+        $plyId = $this->actingAs($user)->postJson(route('api.cards.plys.store', $card), [
+            'body' => '添付先',
+            'rating' => 3,
+        ])->assertCreated()->json('id');
+
+        $this->post(route('api.plys.comments.store', $plyId), [
+            'body' => '画像付きコメント',
+            'attachments' => [
+                UploadedFile::fake()->image('first.png'),
+                UploadedFile::fake()->image('second.jpg'),
+            ],
+        ], ['Accept' => 'application/json'])->assertCreated();
+
+        $this->assertDatabaseCount('ply_comment_attachments', 2);
+        Queue::assertPushed(ProcessAttachmentThumbnail::class, 2);
+        $this->getJson(route('api.plys.show', $plyId))
+            ->assertOk()
+            ->assertJsonCount(2, 'comments.0.attachments')
+            ->assertJsonPath('comments.0.attachments.0.status', 'pending')
+            ->assertJsonPath('comments.0.attachments.0.thumbnail_url', null);
+
+        $this->post(route('api.plys.comments.store', $plyId), [
+            'body' => '混在コメント',
+            'attachments' => [
+                UploadedFile::fake()->image('image.png'),
+                UploadedFile::fake()->create('movie.mp4', 100, 'video/mp4'),
+            ],
+        ], ['Accept' => 'application/json'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('attachments');
+    }
+
+    public function test_attachment_worker_creates_webp_thumbnail_for_image(): void
+    {
+        Storage::fake('public');
+        Queue::fake();
+        $user = User::factory()->create();
+        $card = LinkCard::query()->create([
+            'url_hash' => str_repeat('8', 64),
+            'url' => 'https://example.com/thumbnail',
+            'domain' => 'example.com',
+            'description' => 'Thumbnail card',
+        ]);
+
+        $this->actingAs($user)->post(route('api.cards.plys.store', $card), [
+            'body' => 'サムネイル対象',
+            'rating' => 4,
+            'attachments' => [UploadedFile::fake()->image('large.png', 1400, 700)],
+        ], ['Accept' => 'application/json'])->assertCreated();
+        $attachment = PlyAttachment::query()->sole();
+        $uploadedPath = $attachment->path;
+
+        (new ProcessAttachmentThumbnail('ply', $attachment->id))->handle(app(AttachmentThumbnailProcessor::class));
+        $attachment->refresh();
+
+        $this->assertSame('ready', $attachment->status);
+        $this->assertSame('image/webp', $attachment->mime_type);
+        $this->assertStringEndsWith("/{$attachment->attachment_id}.webp", $attachment->path);
+        $this->assertSame(1400, $attachment->width);
+        $this->assertSame(700, $attachment->height);
+        Storage::disk('public')->assertMissing($uploadedPath);
+        Storage::disk('public')->assertExists($attachment->path);
+        $this->assertNotNull($attachment->thumbnail_path);
+        Storage::disk('public')->assertExists($attachment->thumbnail_path);
+        $thumbnail = imagecreatefromstring(Storage::disk('public')->get($attachment->thumbnail_path));
+        $this->assertNotFalse($thumbnail);
+        $this->assertSame(1280, imagesx($thumbnail));
+        imagedestroy($thumbnail);
+    }
+
+    public function test_image_original_is_reduced_to_four_million_pixels_and_keeps_alpha(): void
+    {
+        Storage::fake('public');
+        Queue::fake();
+        $path = sys_get_temp_dir().'/minaply-transparent-'.bin2hex(random_bytes(6)).'.png';
+        $image = imagecreatetruecolor(3000, 2000);
+        imagealphablending($image, false);
+        imagesavealpha($image, true);
+        imagefill($image, 0, 0, imagecolorallocatealpha($image, 0, 0, 0, 127));
+        imagefilledrectangle($image, 1000, 750, 2000, 1250, imagecolorallocatealpha($image, 20, 100, 180, 0));
+        imagepng($image, $path);
+        imagedestroy($image);
+
+        try {
+            $user = User::factory()->create();
+            $card = LinkCard::query()->create([
+                'url_hash' => str_repeat('5', 64),
+                'url' => 'https://example.com/large-transparent-image',
+                'domain' => 'example.com',
+                'description' => 'Large transparent image card',
+            ]);
+            $this->actingAs($user)->post(route('api.cards.plys.store', $card), [
+                'body' => '透過画像の縮小対象',
+                'rating' => 4,
+                'attachments' => [new UploadedFile($path, 'transparent.png', 'image/png', null, true)],
+            ], ['Accept' => 'application/json'])->assertCreated();
+            $attachment = PlyAttachment::query()->sole();
+
+            (new ProcessAttachmentThumbnail('ply', $attachment->id))->handle(app(AttachmentThumbnailProcessor::class));
+            $attachment->refresh();
+            $processed = imagecreatefromstring(Storage::disk('public')->get($attachment->path));
+
+            $this->assertNotFalse($processed);
+            $this->assertLessThanOrEqual(4_000_000, imagesx($processed) * imagesy($processed));
+            $this->assertEqualsWithDelta(1.5, imagesx($processed) / imagesy($processed), 0.01);
+            $this->assertGreaterThan(100, (imagecolorat($processed, 0, 0) >> 24) & 0x7F);
+            imagedestroy($processed);
+        } finally {
+            @unlink($path);
+        }
+    }
+
+    public function test_attachment_worker_creates_webp_thumbnail_for_h264_video(): void
+    {
+        Storage::fake('public');
+        Queue::fake();
+        $path = sys_get_temp_dir().'/minaply-upload-'.bin2hex(random_bytes(6)).'.mp4';
+        $generator = new SystemProcess([
+            (string) config('media.ffmpeg_path'), '-hide_banner', '-y',
+            '-f', 'lavfi', '-i', 'color=c=black:s=64x48:d=2',
+            '-c:v', 'libx264', '-pix_fmt', 'yuv420p', $path,
+        ]);
+        $generator->setTimeout(30);
+        $generator->run();
+
+        if (! $generator->isSuccessful()) {
+            throw new RuntimeException('テスト動画を生成できませんでした: '.$generator->getErrorOutput());
+        }
+
+        try {
+            $user = User::factory()->create();
+            $card = LinkCard::query()->create([
+                'url_hash' => str_repeat('6', 64),
+                'url' => 'https://example.com/video-thumbnail',
+                'domain' => 'example.com',
+                'description' => 'Video thumbnail card',
+            ]);
+            $this->actingAs($user)->post(route('api.cards.plys.store', $card), [
+                'body' => '動画サムネイル対象',
+                'rating' => 4,
+                'attachments' => [new UploadedFile($path, 'sample.mp4', 'video/mp4', null, true)],
+            ], ['Accept' => 'application/json'])->assertCreated();
+            $attachment = PlyAttachment::query()->sole();
+
+            (new ProcessAttachmentThumbnail('ply', $attachment->id))->handle(app(AttachmentThumbnailProcessor::class));
+            $attachment->refresh();
+
+            $this->assertSame('ready', $attachment->status);
+            $this->assertSame(64, $attachment->width);
+            $this->assertSame(48, $attachment->height);
+            $this->assertGreaterThanOrEqual(1900, $attachment->duration_ms);
+            $this->assertNotNull($attachment->thumbnail_path);
+            Storage::disk('public')->assertExists($attachment->thumbnail_path);
+        } finally {
+            @unlink($path);
+        }
     }
 
     public function test_feed_contains_every_users_plys_in_newest_first_order(): void

@@ -3,6 +3,7 @@ import type { PlyComment } from '../types/link-card';
 import UserAvatar from './UserAvatar';
 import AutoLinkText from './AutoLinkText';
 import TextLinkCards from './TextLinkCards';
+import MediaAttachments from './MediaAttachments';
 
 export default function PlyCommentView({ comment }: { comment: PlyComment }) {
     return (
@@ -18,6 +19,7 @@ export default function PlyCommentView({ comment }: { comment: PlyComment }) {
             </header>
             <p className="body unconfirmet"><AutoLinkText text={comment.body} /></p>
             <TextLinkCards text={comment.body} />
+            <MediaAttachments attachments={comment.attachments} />
         </article>
     );
 }

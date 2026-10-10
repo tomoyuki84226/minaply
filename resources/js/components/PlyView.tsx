@@ -3,6 +3,7 @@ import type { Ply } from '../types/link-card';
 import UserAvatar from './UserAvatar';
 import AutoLinkText from './AutoLinkText';
 import TextLinkCards from './TextLinkCards';
+import MediaAttachments from './MediaAttachments';
 
 type PlyViewProps = {
     ply: Ply;
@@ -21,13 +22,7 @@ export default function PlyView({ ply, to }: PlyViewProps) {
             </header>
             <p className="body unconfirmet"><AutoLinkText text={ply.body} /></p>
             <TextLinkCards text={ply.body} />
-            {ply.attachments.length > 0 && (
-                <div className="attachments">
-                    {ply.attachments.map((attachment) => attachment.media_type === 'video'
-                        ? <video key={attachment.id} src={attachment.url} controls preload="metadata" />
-                        : <img key={attachment.id} src={attachment.url} alt="plyの添付画像" loading="lazy" />)}
-                </div>
-            )}
+            <MediaAttachments attachments={ply.attachments} />
             <time dateTime={ply.created_at}>
                 {new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(ply.created_at))}
             </time>

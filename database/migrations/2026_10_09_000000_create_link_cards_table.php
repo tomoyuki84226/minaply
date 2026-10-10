@@ -61,11 +61,18 @@ return new class extends Migration
 
         Schema::create('ply_attachments', function (Blueprint $table) {
             $table->id();
+            $table->char('attachment_id', 22)->unique();
             $table->foreignId('ply_id')->constrained('plys')->cascadeOnDelete();
             $table->enum('media_type', ['image', 'video']);
             $table->string('path', 2048);
+            $table->string('thumbnail_path', 2048)->nullable();
             $table->string('mime_type', 100);
             $table->unsignedBigInteger('size');
+            $table->unsignedBigInteger('thumbnail_size')->nullable();
+            $table->unsignedInteger('width')->nullable();
+            $table->unsignedInteger('height')->nullable();
+            $table->unsignedBigInteger('duration_ms')->nullable();
+            $table->enum('status', ['pending', 'processing', 'ready', 'failed'])->default('pending');
             $table->timestamp('created_at')->useCurrent();
         });
 
@@ -81,10 +88,28 @@ return new class extends Migration
             $table->index(['ply_id', 'created_at']);
         });
 
+        Schema::create('ply_comment_attachments', function (Blueprint $table) {
+            $table->id();
+            $table->char('attachment_id', 22)->unique();
+            $table->foreignId('ply_comment_id')->constrained('ply_comments')->cascadeOnDelete();
+            $table->enum('media_type', ['image', 'video']);
+            $table->string('path', 2048);
+            $table->string('thumbnail_path', 2048)->nullable();
+            $table->string('mime_type', 100);
+            $table->unsignedBigInteger('size');
+            $table->unsignedBigInteger('thumbnail_size')->nullable();
+            $table->unsignedInteger('width')->nullable();
+            $table->unsignedInteger('height')->nullable();
+            $table->unsignedBigInteger('duration_ms')->nullable();
+            $table->enum('status', ['pending', 'processing', 'ready', 'failed'])->default('pending');
+            $table->timestamp('created_at')->useCurrent();
+        });
+
     }
 
     public function down(): void
     {
+        Schema::dropIfExists('ply_comment_attachments');
         Schema::dropIfExists('ply_comments');
         Schema::dropIfExists('ply_attachments');
         Schema::dropIfExists('plys');

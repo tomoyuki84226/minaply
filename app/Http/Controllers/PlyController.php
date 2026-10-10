@@ -3,11 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\StorePlyRequest;
+use App\Jobs\ProcessAttachmentThumbnail;
 use App\Models\LinkCard;
 use App\Models\LinkCardRating;
 use App\Models\Ply;
 use App\Models\PlyAttachment;
 use App\Models\PlyComment;
+use App\Models\PlyCommentAttachment;
 use App\Models\User;
 use App\Services\PostRequestContextRecorder;
 use App\Support\IdGenerator;
@@ -30,7 +32,7 @@ class PlyController extends Controller
             ->with([
                 'card:id,url_hash,url,domain,description,image_path,created_at',
                 'user:id,user_id,display_name,avatar_url',
-                'attachments:id,ply_id,media_type,path,mime_type,size',
+                'attachments:id,attachment_id,ply_id,media_type,path,thumbnail_path,mime_type,size,width,height,duration_ms,status',
             ])
             ->orderByDesc('created_at')
             ->orderByDesc('id')
@@ -56,7 +58,7 @@ class PlyController extends Controller
             ->where('link_card_id', $linkCard->id)
             ->with([
                 'user:id,user_id,display_name,avatar_url',
-                'attachments:id,ply_id,media_type,path,mime_type,size',
+                'attachments:id,attachment_id,ply_id,media_type,path,thumbnail_path,mime_type,size,width,height,duration_ms,status',
             ])
             ->orderByDesc('created_at')
             ->orderByDesc('id')
@@ -92,7 +94,7 @@ class PlyController extends Controller
         $ply->load([
             'card:id,url_hash,url,domain,description,image_path,created_at',
             'user:id,user_id,display_name,avatar_url',
-            'attachments:id,ply_id,media_type,path,mime_type,size',
+            'attachments:id,attachment_id,ply_id,media_type,path,thumbnail_path,mime_type,size,width,height,duration_ms,status',
         ]);
 
         $rating = LinkCardRating::query()
@@ -103,7 +105,10 @@ class PlyController extends Controller
         $comments = PlyComment::query()
             ->select(['id', 'comment_id', 'ply_id', 'user_id', 'body', 'created_at'])
             ->where('ply_id', $ply->id)
-            ->with('user:id,user_id,display_name,avatar_url')
+            ->with([
+                'user:id,user_id,display_name,avatar_url',
+                'attachments:id,attachment_id,ply_comment_id,media_type,path,thumbnail_path,mime_type,size,width,height,duration_ms,status',
+            ])
             ->orderBy('created_at')
             ->orderBy('id')
             ->get();
@@ -121,9 +126,10 @@ class PlyController extends Controller
         $user = $request->user();
         $validated = $request->validated();
         $storedPaths = [];
+        $attachmentIds = [];
 
         try {
-            $ply = db_transaction(function (string $connection) use ($request, $validated, $linkCard, $user, &$storedPaths): Ply {
+            $ply = db_transaction(function (string $connection) use ($request, $validated, $linkCard, $user, &$storedPaths, &$attachmentIds): Ply {
                 $context = $this->contextRecorder->record($connection, $request);
                 $now = now();
                 DB::connection($connection)->table('link_card_ratings')->upsert([[
@@ -149,13 +155,15 @@ class PlyController extends Controller
                     }
 
                     $storedPaths[] = $path;
-                    PlyAttachment::on($connection)->create([
+                    $attachment = PlyAttachment::on($connection)->create([
+                        'attachment_id' => IdGenerator::generate(),
                         'ply_id' => $ply->id,
                         'media_type' => str_starts_with((string) $file->getMimeType(), 'video/') ? 'video' : 'image',
                         'path' => $path,
                         'mime_type' => $file->getMimeType(),
                         'size' => $file->getSize(),
                     ]);
+                    $attachmentIds[] = $attachment->id;
                 }
 
                 return $ply;
@@ -163,6 +171,10 @@ class PlyController extends Controller
         } catch (Throwable $exception) {
             Storage::disk('public')->delete($storedPaths);
             throw $exception;
+        }
+
+        foreach ($attachmentIds as $attachmentId) {
+            ProcessAttachmentThumbnail::dispatch('ply', $attachmentId);
         }
 
         return response()->json(['id' => $ply->ply_id], 201);
@@ -210,13 +222,7 @@ class PlyController extends Controller
                 'display_name' => $ply->user->display_name,
                 'avatar_url' => $ply->user->avatar_url,
             ],
-            'attachments' => $ply->attachments->map(fn (PlyAttachment $attachment): array => [
-                'id' => $attachment->id,
-                'media_type' => $attachment->media_type,
-                'url' => Storage::disk('public')->url($attachment->path),
-                'mime_type' => $attachment->mime_type,
-                'size' => $attachment->size,
-            ])->values(),
+            'attachments' => $ply->attachments->map(fn (PlyAttachment $attachment): array => $this->attachmentResponse($attachment))->values(),
         ];
     }
 
@@ -232,6 +238,28 @@ class PlyController extends Controller
                 'display_name' => $comment->user->display_name,
                 'avatar_url' => $comment->user->avatar_url,
             ],
+            'attachments' => $comment->attachments->map(
+                fn (PlyCommentAttachment $attachment): array => $this->attachmentResponse($attachment),
+            )->values(),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function attachmentResponse(PlyAttachment|PlyCommentAttachment $attachment): array
+    {
+        return [
+            'id' => $attachment->attachment_id,
+            'media_type' => $attachment->media_type,
+            'url' => Storage::disk('public')->url($attachment->path),
+            'thumbnail_url' => $attachment->thumbnail_path === null
+                ? null
+                : Storage::disk('public')->url($attachment->thumbnail_path),
+            'mime_type' => $attachment->mime_type,
+            'size' => $attachment->size,
+            'width' => $attachment->width,
+            'height' => $attachment->height,
+            'duration_ms' => $attachment->duration_ms,
+            'status' => $attachment->status,
         ];
     }
 }

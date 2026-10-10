@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class PlyComment extends Model
 {
@@ -27,5 +28,11 @@ class PlyComment extends Model
     public function postRequestContext(): BelongsTo
     {
         return $this->belongsTo(PostRequestContext::class);
+    }
+
+    /** @return HasMany<PlyCommentAttachment, $this> */
+    public function attachments(): HasMany
+    {
+        return $this->hasMany(PlyCommentAttachment::class);
     }
 }

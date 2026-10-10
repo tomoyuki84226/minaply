@@ -1,0 +1,19 @@
+[Unit]
+Description=Minaply Laravel Queue Worker
+After=network.target postgresql-17.service
+Requires=postgresql-17.service
+
+[Service]
+Type=simple
+User=vagrant
+Group=vagrant
+WorkingDirectory=/web/minaply
+ExecStart=/usr/bin/php artisan queue:work database --queue=default --sleep=3 --tries=2 --timeout=60 --max-time=3600
+ExecReload=/usr/bin/php artisan queue:restart
+Restart=always
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=90
+
+[Install]
+WantedBy=multi-user.target
