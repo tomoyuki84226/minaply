@@ -1,0 +1,80 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('link_cards', function (Blueprint $table) {
+            $table->id();
+            $table->char('url_hash', 64)->unique();
+            $table->string('url', 2048);
+            $table->string('domain', 253)->index();
+            $table->text('description')->nullable();
+            $table->string('image_url', 2048)->nullable();
+            $table->string('image_path', 2048)->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('link_card_sources', function (Blueprint $table) {
+            $table->char('id', 64)->primary();
+            $table->foreignId('link_card_id')->constrained()->cascadeOnDelete();
+            $table->timestamp('created_at')->useCurrent();
+        });
+
+        Schema::create('link_card_ratings', function (Blueprint $table) {
+            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('link_card_id')->constrained()->cascadeOnDelete();
+            $table->unsignedSmallInteger('rating');
+            $table->timestamps();
+
+            $table->primary(['user_id', 'link_card_id']);
+        });
+
+        Schema::create('plys', function (Blueprint $table) {
+            $table->id();
+            $table->string('ply_id', 22)->unique();
+            $table->foreignId('link_card_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            $table->text('body');
+            $table->timestamp('created_at')->useCurrent();
+
+            $table->index(['link_card_id', 'created_at']);
+        });
+
+        Schema::create('ply_attachments', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('ply_id')->constrained('plys')->cascadeOnDelete();
+            $table->enum('media_type', ['image', 'video']);
+            $table->string('path', 2048);
+            $table->string('mime_type', 100);
+            $table->unsignedBigInteger('size');
+            $table->timestamp('created_at')->useCurrent();
+        });
+
+        Schema::create('ply_comments', function (Blueprint $table) {
+            $table->id();
+            $table->string('comment_id', 22)->unique();
+            $table->foreignId('ply_id')->constrained('plys')->cascadeOnDelete();
+            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            $table->text('body');
+            $table->timestamp('created_at')->useCurrent();
+
+            $table->index(['ply_id', 'created_at']);
+        });
+
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('ply_comments');
+        Schema::dropIfExists('ply_attachments');
+        Schema::dropIfExists('plys');
+        Schema::dropIfExists('link_card_ratings');
+        Schema::dropIfExists('link_card_sources');
+        Schema::dropIfExists('link_cards');
+    }
+};

@@ -1,8 +1,11 @@
 <?php
 
 use App\Http\Controllers\CurrentUserController;
+use App\Http\Controllers\LinkCardController;
 use App\Http\Controllers\OAuthAccountController;
 use App\Http\Controllers\OAuthLoginController;
+use App\Http\Controllers\PlyCommentController;
+use App\Http\Controllers\PlyController;
 use App\Http\Controllers\UserProfileController;
 use Illuminate\Support\Facades\Route;
 
@@ -37,3 +40,22 @@ Route::post('/me', [CurrentUserController::class, 'update'])
 Route::delete('/oauth/accounts/{provider}', [OAuthAccountController::class, 'destroy'])
     ->middleware(['auth:sanctum', 'user.not-deleted'])
     ->name('api.oauth.accounts.destroy');
+
+Route::get('/cards', [LinkCardController::class, 'index'])->name('api.cards.index');
+Route::get('/feed', [PlyController::class, 'feed'])->name('api.feed.index');
+Route::get('/cards/{linkCard}', [LinkCardController::class, 'show'])->name('api.cards.show');
+Route::get('/cards/{linkCard}/plys', [PlyController::class, 'index'])
+    ->name('api.cards.plys.index');
+Route::get('/plys/{ply}', [PlyController::class, 'show'])->name('api.plys.show');
+
+Route::middleware(['auth:sanctum', 'user.not-deleted'])->group(function (): void {
+    Route::post('/cards', [LinkCardController::class, 'store'])
+        ->middleware('throttle:10,1')
+        ->name('api.cards.store');
+    Route::post('/cards/{linkCard}/plys', [PlyController::class, 'store'])
+        ->middleware('throttle:30,1')
+        ->name('api.cards.plys.store');
+    Route::post('/plys/{ply}/comments', [PlyCommentController::class, 'store'])
+        ->middleware('throttle:30,1')
+        ->name('api.plys.comments.store');
+});

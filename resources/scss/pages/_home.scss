@@ -1,0 +1,46 @@
+.home-page {
+    display: grid;
+    gap: 2rem;
+    width: min(94%, 58rem);
+    margin-inline: auto;
+    padding-block: 2rem 7rem;
+
+    .url-registration,
+    .timeline,
+    .feed-list {
+        display: grid;
+        gap: 1rem;
+    }
+
+    .url-registration > form {
+        display: grid;
+        gap: 0.5rem;
+        align-items: start;
+
+        > button {
+            justify-self: start;
+        }
+
+        > .field-error {
+            margin: 0;
+        }
+    }
+
+    .feed-item {
+        overflow: hidden;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-box);
+        background: var(--color-board);
+
+        > .link-card-view,
+        > .ply-view {
+            border: 0;
+            border-radius: 0;
+        }
+
+        > .link-card-view {
+            border-bottom: 1px solid var(--color-border);
+            background: var(--color-board-close);
+        }
+    }
+}

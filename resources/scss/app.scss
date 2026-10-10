@@ -4,8 +4,16 @@
 @use 'components/current-user-panel';
 @use 'components/loading-spinner';
 @use 'components/default-layout';
+@use 'components/link-card-view';
+@use 'components/text-link-cards';
+@use 'components/ply-view';
+@use 'components/ply-form';
+@use 'components/ply-comment-view';
+@use 'components/ply-comment-form';
 @use 'pages/home';
 @use 'pages/profile';
+@use 'pages/card';
+@use 'pages/ply';
 
 :root {
     color-scheme: dark;

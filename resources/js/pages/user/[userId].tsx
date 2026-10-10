@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, useOutletContext, useParams } from 'react-router-dom';
+import { Link, useNavigationType, useOutletContext, useParams } from 'react-router-dom';
 import LoginProviderModal from '../../components/LoginProviderModal';
 import type { DefaultLayoutContext } from '../../components/Layout/DefaultLayout';
 import Modal from '../../components/Modal';
@@ -50,8 +50,10 @@ function linkifyBio(bio: string): ReactNode[] {
 export default function ProfilePage() {
     const { userId } = useParams<{ userId: string }>();
     const { currentUser, updateCurrentUser } = useOutletContext<DefaultLayoutContext>();
+    const navigationType = useNavigationType();
+    const shouldRestoreCache = navigationType === 'POP';
     const profileCacheKey = userId ? `user-profile:${userId}` : null;
-    const [user, setUser] = useState<UserProfile | null>(() => profileCacheKey ? getCachedData<UserProfile>(profileCacheKey) ?? null : null);
+    const [user, setUser] = useState<UserProfile | null>(() => shouldRestoreCache && profileCacheKey ? getCachedData<UserProfile>(profileCacheKey) ?? null : null);
     const [isLoading, setIsLoading] = useState(userId !== undefined && user === null);
     const [notFound, setNotFound] = useState(false);
     const [isAvatarOpen, setAvatarOpen] = useState(false);
@@ -84,7 +86,7 @@ export default function ProfilePage() {
         }
 
         const cacheKey = `user-profile:${userId}`;
-        const cachedProfile = getCachedData<UserProfile>(cacheKey);
+        const cachedProfile = shouldRestoreCache ? getCachedData<UserProfile>(cacheKey) : undefined;
 
         if (cachedProfile !== undefined) {
             setUser(cachedProfile);
@@ -127,7 +129,7 @@ export default function ProfilePage() {
             });
 
         return () => controller.abort();
-    }, [userId]);
+    }, [shouldRestoreCache, userId]);
 
     const openProfile = () => {
         if (!user?.is_current_user) {

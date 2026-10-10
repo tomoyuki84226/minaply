@@ -1,0 +1,45 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class Ply extends Model
+{
+    public const UPDATED_AT = null;
+
+    protected $table = 'plys';
+
+    protected $fillable = ['ply_id', 'link_card_id', 'user_id', 'body'];
+
+    public function getRouteKeyName(): string
+    {
+        return 'ply_id';
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    /** @return BelongsTo<LinkCard, $this> */
+    public function card(): BelongsTo
+    {
+        return $this->belongsTo(LinkCard::class, 'link_card_id');
+    }
+
+    /** @return HasMany<PlyAttachment, $this> */
+    public function attachments(): HasMany
+    {
+        return $this->hasMany(PlyAttachment::class);
+    }
+
+    /** @return HasMany<PlyComment, $this> */
+    public function comments(): HasMany
+    {
+        return $this->hasMany(PlyComment::class);
+    }
+}

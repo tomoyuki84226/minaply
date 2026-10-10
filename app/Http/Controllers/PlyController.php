@@ -1,0 +1,232 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Requests\StorePlyRequest;
+use App\Models\LinkCard;
+use App\Models\LinkCardRating;
+use App\Models\Ply;
+use App\Models\PlyAttachment;
+use App\Models\PlyComment;
+use App\Models\User;
+use App\Support\IdGenerator;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use RuntimeException;
+use Throwable;
+
+class PlyController extends Controller
+{
+    public function feed(): JsonResponse
+    {
+        $plys = Ply::query()
+            ->select(['id', 'ply_id', 'link_card_id', 'user_id', 'body', 'created_at'])
+            ->with([
+                'card:id,url_hash,url,domain,description,image_path,created_at',
+                'user:id,user_id,display_name,avatar_url',
+                'attachments:id,ply_id,media_type,path,mime_type,size',
+            ])
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->get();
+
+        $ratings = $this->ratingsFor($plys);
+
+        return response()->json([
+            'items' => $plys->map(fn (Ply $ply): array => [
+                'card' => $this->cardResponse($ply->card),
+                'ply' => $this->plyResponse(
+                    $ply,
+                    (int) $ratings->get($this->ratingKey($ply->link_card_id, $ply->user_id))?->rating,
+                ),
+            ])->values(),
+        ]);
+    }
+
+    public function index(Request $request, LinkCard $linkCard): JsonResponse
+    {
+        $plys = Ply::query()
+            ->select(['id', 'ply_id', 'link_card_id', 'user_id', 'body', 'created_at'])
+            ->where('link_card_id', $linkCard->id)
+            ->with([
+                'user:id,user_id,display_name,avatar_url',
+                'attachments:id,ply_id,media_type,path,mime_type,size',
+            ])
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->get();
+
+        $ratings = LinkCardRating::query()
+            ->select(['user_id', 'rating'])
+            ->where('link_card_id', $linkCard->id)
+            ->whereIn('user_id', $plys->pluck('user_id')->unique())
+            ->get()
+            ->keyBy('user_id');
+
+        /** @var User|null $currentUser */
+        $currentUser = $request->user();
+        $currentRating = $currentUser === null
+            ? null
+            : LinkCardRating::query()
+                ->where('link_card_id', $linkCard->id)
+                ->where('user_id', $currentUser->id)
+                ->value('rating');
+
+        return response()->json([
+            'rating' => $currentRating === null ? null : (int) $currentRating,
+            'plys' => $plys->map(fn (Ply $ply): array => $this->plyResponse(
+                $ply,
+                (int) $ratings->get($ply->user_id)?->rating,
+            ))->values(),
+        ]);
+    }
+
+    public function show(Ply $ply): JsonResponse
+    {
+        $ply->load([
+            'card:id,url_hash,url,domain,description,image_path,created_at',
+            'user:id,user_id,display_name,avatar_url',
+            'attachments:id,ply_id,media_type,path,mime_type,size',
+        ]);
+
+        $rating = LinkCardRating::query()
+            ->where('link_card_id', $ply->link_card_id)
+            ->where('user_id', $ply->user_id)
+            ->value('rating');
+
+        $comments = PlyComment::query()
+            ->select(['id', 'comment_id', 'ply_id', 'user_id', 'body', 'created_at'])
+            ->where('ply_id', $ply->id)
+            ->with('user:id,user_id,display_name,avatar_url')
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get();
+
+        return response()->json([
+            'card' => $this->cardResponse($ply->card),
+            'ply' => $this->plyResponse($ply, (int) $rating),
+            'comments' => $comments->map(fn (PlyComment $comment): array => $this->commentResponse($comment))->values(),
+        ]);
+    }
+
+    public function store(StorePlyRequest $request, LinkCard $linkCard): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $validated = $request->validated();
+        $storedPaths = [];
+
+        try {
+            $ply = db_transaction(function (string $connection) use ($request, $validated, $linkCard, $user, &$storedPaths): Ply {
+                $now = now();
+                DB::connection($connection)->table('link_card_ratings')->upsert([[
+                    'user_id' => $user->id,
+                    'link_card_id' => $linkCard->id,
+                    'rating' => $validated['rating'],
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]], ['user_id', 'link_card_id'], ['rating', 'updated_at']);
+
+                $ply = Ply::on($connection)->create([
+                    'ply_id' => IdGenerator::generate(),
+                    'link_card_id' => $linkCard->id,
+                    'user_id' => $user->id,
+                    'body' => $validated['body'],
+                ]);
+
+                foreach ($request->file('attachments', []) as $file) {
+                    $path = $file->store("plys/{$ply->ply_id}", 'public');
+                    if (! is_string($path)) {
+                        throw new RuntimeException('Attachment storage failed.');
+                    }
+
+                    $storedPaths[] = $path;
+                    PlyAttachment::on($connection)->create([
+                        'ply_id' => $ply->id,
+                        'media_type' => str_starts_with((string) $file->getMimeType(), 'video/') ? 'video' : 'image',
+                        'path' => $path,
+                        'mime_type' => $file->getMimeType(),
+                        'size' => $file->getSize(),
+                    ]);
+                }
+
+                return $ply;
+            });
+        } catch (Throwable $exception) {
+            Storage::disk('public')->delete($storedPaths);
+            throw $exception;
+        }
+
+        return response()->json(['id' => $ply->ply_id], 201);
+    }
+
+    /** @param Collection<int, Ply> $plys */
+    private function ratingsFor($plys): Collection
+    {
+        return LinkCardRating::query()
+            ->select(['link_card_id', 'user_id', 'rating'])
+            ->whereIn('link_card_id', $plys->pluck('link_card_id')->unique())
+            ->whereIn('user_id', $plys->pluck('user_id')->unique())
+            ->get()
+            ->keyBy(fn (LinkCardRating $rating): string => $this->ratingKey($rating->link_card_id, $rating->user_id));
+    }
+
+    private function ratingKey(int $cardId, int $userId): string
+    {
+        return "$cardId:$userId";
+    }
+
+    /** @return array<string, mixed> */
+    private function cardResponse(LinkCard $card): array
+    {
+        return [
+            'id' => $card->url_hash,
+            'url' => $card->url,
+            'domain' => $card->domain,
+            'description' => $card->description,
+            'image_url' => $card->image_path === null ? null : Storage::disk('public')->url($card->image_path),
+            'created_at' => $card->created_at,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function plyResponse(Ply $ply, int $rating): array
+    {
+        return [
+            'id' => $ply->ply_id,
+            'body' => $ply->body,
+            'rating' => $rating,
+            'created_at' => $ply->created_at,
+            'user' => [
+                'user_id' => $ply->user->user_id,
+                'display_name' => $ply->user->display_name,
+                'avatar_url' => $ply->user->avatar_url,
+            ],
+            'attachments' => $ply->attachments->map(fn (PlyAttachment $attachment): array => [
+                'id' => $attachment->id,
+                'media_type' => $attachment->media_type,
+                'url' => Storage::disk('public')->url($attachment->path),
+                'mime_type' => $attachment->mime_type,
+                'size' => $attachment->size,
+            ])->values(),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function commentResponse(PlyComment $comment): array
+    {
+        return [
+            'id' => $comment->comment_id,
+            'body' => $comment->body,
+            'created_at' => $comment->created_at,
+            'user' => [
+                'user_id' => $comment->user->user_id,
+                'display_name' => $comment->user->display_name,
+                'avatar_url' => $comment->user->avatar_url,
+            ],
+        ];
+    }
+}

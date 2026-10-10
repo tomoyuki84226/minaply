@@ -1,0 +1,17 @@
+.card-page {
+    display: grid;
+    gap: 1.5rem;
+    width: min(94%, 58rem);
+    margin-inline: auto;
+    padding-block: 2rem 7rem;
+
+    > .link-card-view {
+        max-width: 42rem;
+    }
+
+    > .ply-entry,
+    > .ply-list {
+        display: grid;
+        gap: 1rem;
+    }
+}

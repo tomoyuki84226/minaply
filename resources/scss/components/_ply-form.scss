@@ -1,0 +1,14 @@
+.ply-form,
+.ply-comment-form {
+    display: grid;
+    gap: 0.5rem;
+    align-items: start;
+
+    > button {
+        justify-self: start;
+    }
+
+    > .field-error {
+        margin: 0;
+    }
+}

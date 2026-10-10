@@ -1,0 +1,42 @@
+.ply-comment-view {
+    padding: 1rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-box);
+    background: var(--color-board);
+
+    > header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+
+        > .user {
+            display: flex;
+            align-items: center;
+            min-width: 0;
+            gap: 0.5rem;
+            color: var(--color-text);
+
+            &:hover,
+            &:focus-visible {
+                text-decoration: underline;
+            }
+
+            > .avatar {
+                --avatar-initial-size: 1.25em;
+                flex: 0 0 2rem;
+                width: 2rem;
+                height: 2rem;
+            }
+        }
+
+        > time {
+            font-size: 0.875rem;
+        }
+    }
+
+    > .body {
+        margin-bottom: 0;
+        white-space: pre-wrap;
+    }
+}
