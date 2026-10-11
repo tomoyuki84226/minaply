@@ -73,6 +73,14 @@ return [
             'replace_placeholders' => true,
         ],
 
+        'link_card' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/link-cards/link-card.log'),
+            'level' => 'warning',
+            'max_files' => env('LOG_DAILY_DAYS', 14),
+            'replace_placeholders' => true,
+        ],
+
         'monthly' => [
             'driver' => 'monthly',
             'path' => storage_path('logs/laravel.log'),

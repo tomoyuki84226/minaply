@@ -8,6 +8,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 use ValueError;
 
 class LinkCardFetcher
@@ -18,6 +19,8 @@ class LinkCardFetcher
 
     private const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
+    public function __construct(private LinkCardFailureLogger $failureLogger) {}
+
     public function hashInputUrl(string $url): string
     {
         return hash('sha256', $this->normalizeUrl($url));
@@ -26,91 +29,173 @@ class LinkCardFetcher
     /** @return array{url_hash: string, url: string, domain: string, title: ?string, description: ?string, image_url: ?string} */
     public function fetch(string $inputUrl): array
     {
-        $inputUrl = $this->normalizeUrl($inputUrl);
-        $url = $inputUrl;
+        $inputUrl = $this->attempt(
+            $inputUrl,
+            'input_url_validation',
+            fn (): string => $this->normalizeUrl($inputUrl),
+        );
+        [$fetchedUrl, $response] = $this->fetchHtml($inputUrl, 'page');
+        [$metadata, $canonicalReference] = $this->metadata(
+            $fetchedUrl,
+            $inputUrl,
+            $response,
+            'page_metadata',
+        );
+
+        if ($canonicalReference === null) {
+            return $this->attempt(
+                $metadata['url'],
+                'card_metadata_validation',
+                fn (): array => $this->requireCardMetadata($metadata),
+            );
+        }
+
+        $canonicalUrl = $this->attempt(
+            $fetchedUrl,
+            'canonical_url_validation',
+            function () use ($fetchedUrl, $canonicalReference): string {
+                $canonicalUrl = $this->normalizeUrl($this->resolveUrl($fetchedUrl, $canonicalReference));
+                $this->assertCardUrl($canonicalUrl);
+
+                return $canonicalUrl;
+            },
+        );
+
+        if ($canonicalUrl === $fetchedUrl) {
+            return $this->attempt(
+                $canonicalUrl,
+                'card_metadata_validation',
+                fn (): array => $this->requireCardMetadata($this->withUrl($metadata, $canonicalUrl)),
+            );
+        }
+
+        [$canonicalFetchedUrl, $canonicalResponse] = $this->fetchHtml($canonicalUrl, 'canonical_page');
+        [$canonicalMetadata] = $this->metadata(
+            $canonicalFetchedUrl,
+            $canonicalUrl,
+            $canonicalResponse,
+            'canonical_page_metadata',
+        );
+
+        if ($this->hasCardMetadata($canonicalMetadata)) {
+            return $canonicalMetadata;
+        }
+
+        return $this->attempt(
+            $canonicalUrl,
+            'card_metadata_validation',
+            fn (): array => $this->requireCardMetadata($this->withUrl($metadata, $canonicalUrl)),
+        );
+    }
+
+    /** @return array{string, Response} */
+    private function fetchHtml(string $initialUrl, string $stage): array
+    {
+        $url = $initialUrl;
 
         for ($redirects = 0; $redirects <= self::MAX_REDIRECTS; $redirects++) {
-            $address = $this->assertPublicUrl($url);
-            $host = (string) parse_url($url, PHP_URL_HOST);
-            $port = (int) (parse_url($url, PHP_URL_PORT) ?: (parse_url($url, PHP_URL_SCHEME) === 'https' ? 443 : 80));
-            $resolvedAddress = str_contains($address, ':') ? "[$address]" : $address;
-
             try {
-                $response = Http::withHeaders([
-                    'Accept' => 'text/html,application/xhtml+xml',
-                    'User-Agent' => 'minaply-link-card/1.0',
-                ])->withOptions([
-                    'allow_redirects' => false,
-                    'version' => 2.0,
-                    'curl' => [CURLOPT_RESOLVE => ["$host:$port:$resolvedAddress"]],
-                ])->connectTimeout(5)
-                    ->timeout(10)
-                    ->get($url);
+                $response = $this->attempt(
+                    $url,
+                    $stage.'_request',
+                    fn (): Response => $this->request($url, 'text/html,application/xhtml+xml', 10),
+                );
             } catch (ConnectionException) {
                 throw ValidationException::withMessages(['url' => 'URLを取得できませんでした。']);
             }
 
-            if ($response->redirect()) {
-                if ($redirects === self::MAX_REDIRECTS) {
-                    throw ValidationException::withMessages(['url' => 'リダイレクト回数が多すぎるURLです。']);
-                }
-
-                $location = $response->header('Location');
-                $url = $this->normalizeUrl($this->resolveUrl($url, is_string($location) ? $location : ''));
-
-                continue;
+            if (! $response->redirect()) {
+                return [$url, $response];
             }
 
-            return $this->metadata($url, $inputUrl, $response);
+            if ($redirects === self::MAX_REDIRECTS) {
+                $exception = ValidationException::withMessages(['url' => 'リダイレクト回数が多すぎるURLです。']);
+                $this->failureLogger->log($url, $stage.'_redirect', $exception);
+
+                throw $exception;
+            }
+
+            $location = $response->header('Location');
+            $url = $this->attempt(
+                $url,
+                $stage.'_redirect',
+                fn (): string => $this->normalizeUrl($this->resolveUrl($url, is_string($location) ? $location : '')),
+            );
         }
 
         throw ValidationException::withMessages(['url' => 'URLを取得できませんでした。']);
     }
 
+    private function request(string $url, string $accept, int $timeout): Response
+    {
+        $address = $this->assertPublicUrl($url);
+        $host = (string) parse_url($url, PHP_URL_HOST);
+        $port = (int) (parse_url($url, PHP_URL_PORT) ?: (parse_url($url, PHP_URL_SCHEME) === 'https' ? 443 : 80));
+        $resolvedAddress = str_contains($address, ':') ? "[$address]" : $address;
+
+        return Http::withHeaders([
+            'Accept' => $accept,
+            'User-Agent' => 'minaply-link-card/1.0',
+        ])->withOptions([
+            'allow_redirects' => false,
+            'version' => 2.0,
+            'curl' => [CURLOPT_RESOLVE => ["$host:$port:$resolvedAddress"]],
+        ])->connectTimeout(5)
+            ->timeout($timeout)
+            ->get($url);
+    }
+
     public function fetchImage(string $imageUrl): string
     {
-        $url = $this->normalizeUrl($imageUrl);
+        $url = $this->attempt(
+            $imageUrl,
+            'image_url_validation',
+            fn (): string => $this->normalizeUrl($imageUrl),
+        );
 
         for ($redirects = 0; $redirects <= self::MAX_REDIRECTS; $redirects++) {
-            $address = $this->assertPublicUrl($url);
-            $host = (string) parse_url($url, PHP_URL_HOST);
-            $port = (int) (parse_url($url, PHP_URL_PORT) ?: (parse_url($url, PHP_URL_SCHEME) === 'https' ? 443 : 80));
-            $resolvedAddress = str_contains($address, ':') ? "[$address]" : $address;
-
             try {
-                $response = Http::withHeaders([
-                    'Accept' => 'image/webp,image/png,image/jpeg',
-                    'User-Agent' => 'minaply-link-card/1.0',
-                ])->withOptions([
-                    'allow_redirects' => false,
-                    'version' => 2.0,
-                    'curl' => [CURLOPT_RESOLVE => ["$host:$port:$resolvedAddress"]],
-                ])->connectTimeout(5)
-                    ->timeout(15)
-                    ->get($url);
+                $response = $this->attempt(
+                    $url,
+                    'image_request',
+                    fn (): Response => $this->request($url, 'image/webp,image/png,image/jpeg', 15),
+                );
             } catch (ConnectionException) {
                 throw ValidationException::withMessages(['url' => 'カード画像を取得できませんでした。']);
             }
 
             if ($response->redirect()) {
                 if ($redirects === self::MAX_REDIRECTS) {
-                    throw ValidationException::withMessages(['url' => 'カード画像のリダイレクト回数が多すぎます。']);
+                    $exception = ValidationException::withMessages(['url' => 'カード画像のリダイレクト回数が多すぎます。']);
+                    $this->failureLogger->log($url, 'image_redirect', $exception);
+
+                    throw $exception;
                 }
 
                 $location = $response->header('Location');
-                $url = $this->normalizeUrl($this->resolveUrl($url, is_string($location) ? $location : ''));
+                $url = $this->attempt(
+                    $url,
+                    'image_redirect',
+                    fn (): string => $this->normalizeUrl($this->resolveUrl($url, is_string($location) ? $location : '')),
+                );
 
                 continue;
             }
 
             if (! $response->successful() || strlen($response->body()) > self::MAX_IMAGE_BYTES) {
-                throw ValidationException::withMessages(['url' => 'カード画像を取得できませんでした。']);
+                $exception = ValidationException::withMessages(['url' => 'カード画像を取得できませんでした。']);
+                $this->failureLogger->log($url, 'image_response_validation', $exception, $this->responseDetails($response));
+
+                throw $exception;
             }
 
             $contentType = strtolower(trim(explode(';', (string) $response->header('Content-Type'))[0]));
 
             if ($contentType !== '' && ! in_array($contentType, ['image/jpeg', 'image/png', 'image/webp'], true)) {
-                throw ValidationException::withMessages(['url' => '対応していない形式のカード画像です。']);
+                $exception = ValidationException::withMessages(['url' => '対応していない形式のカード画像です。']);
+                $this->failureLogger->log($url, 'image_response_validation', $exception, $this->responseDetails($response));
+
+                throw $exception;
             }
 
             return $response->body();
@@ -119,8 +204,44 @@ class LinkCardFetcher
         throw ValidationException::withMessages(['url' => 'カード画像を取得できませんでした。']);
     }
 
-    /** @return array{url_hash: string, url: string, domain: string, title: ?string, description: ?string, image_url: ?string} */
-    private function metadata(string $fetchedUrl, string $inputUrl, Response $response): array
+    /** @template T */
+    /** @param callable(): T $callback */
+    /** @return T */
+    private function attempt(string $url, string $stage, callable $callback): mixed
+    {
+        try {
+            return $callback();
+        } catch (Throwable $exception) {
+            $this->failureLogger->log($url, $stage, $exception);
+
+            throw $exception;
+        }
+    }
+
+    /**
+     * @return array{
+     *     array{url_hash: string, url: string, domain: string, title: ?string, description: ?string, image_url: ?string},
+     *     ?string
+     * }
+     */
+    private function metadata(string $fetchedUrl, string $inputUrl, Response $response, string $stage): array
+    {
+        try {
+            return $this->parseMetadata($fetchedUrl, $inputUrl, $response);
+        } catch (Throwable $exception) {
+            $this->failureLogger->log($fetchedUrl, $stage, $exception, $this->responseDetails($response));
+
+            throw $exception;
+        }
+    }
+
+    /**
+     * @return array{
+     *     array{url_hash: string, url: string, domain: string, title: ?string, description: ?string, image_url: ?string},
+     *     ?string
+     * }
+     */
+    private function parseMetadata(string $fetchedUrl, string $inputUrl, Response $response): array
     {
         if (! $response->successful()) {
             throw ValidationException::withMessages(['url' => 'URLを取得できませんでした。']);
@@ -148,11 +269,12 @@ class LinkCardFetcher
         }
 
         $xpath = new DOMXPath($document);
+        $canonicalReference = $this->canonical($xpath);
         $ogUrl = $this->meta($xpath, 'property', 'og:url');
         $canonicalUrl = $ogUrl === null
             ? $inputUrl
             : $this->normalizeUrl($this->resolveUrl($fetchedUrl, $ogUrl));
-        $this->assertPublicUrl($canonicalUrl);
+        $this->assertCardUrl($canonicalUrl);
 
         $title = $this->meta($xpath, 'property', 'og:title')
             ?? $this->meta($xpath, 'name', 'twitter:title')
@@ -161,10 +283,6 @@ class LinkCardFetcher
             ?? $this->meta($xpath, 'name', 'twitter:description');
         $imageUrl = $this->meta($xpath, 'property', 'og:image')
             ?? $this->meta($xpath, 'name', 'twitter:image');
-        if (strlen($canonicalUrl) > 2048) {
-            throw ValidationException::withMessages(['url' => 'カードのURLが長すぎます。']);
-        }
-
         if ($imageUrl !== null) {
             $imageUrl = $this->normalizeUrl($this->resolveUrl($fetchedUrl, $imageUrl));
             $this->assertPublicUrl($imageUrl);
@@ -174,18 +292,82 @@ class LinkCardFetcher
             }
         }
 
-        if ($description === null && $imageUrl === null) {
-            throw ValidationException::withMessages(['url' => '説明または画像のカード情報がないURLは登録できません。']);
-        }
-
-        return [
+        return [[
             'url_hash' => hash('sha256', $canonicalUrl),
             'url' => $canonicalUrl,
             'domain' => strtolower((string) parse_url($canonicalUrl, PHP_URL_HOST)),
             'title' => $title,
             'description' => $description,
             'image_url' => $imageUrl,
+        ], $canonicalReference];
+    }
+
+    /** @return array{http_status: int, content_type: string, response_bytes: int} */
+    private function responseDetails(Response $response): array
+    {
+        return [
+            'http_status' => $response->status(),
+            'content_type' => (string) $response->header('Content-Type'),
+            'response_bytes' => strlen($response->body()),
         ];
+    }
+
+    private function canonical(DOMXPath $xpath): ?string
+    {
+        $nodes = $xpath->query('//link[@rel and @href]');
+
+        foreach ($nodes ?: [] as $node) {
+            $relations = preg_split('/\s+/', strtolower(trim($node->getAttribute('rel')))) ?: [];
+
+            if (in_array('canonical', $relations, true)) {
+                $href = trim($node->getAttribute('href'));
+
+                return $href === '' ? null : $href;
+            }
+        }
+
+        return null;
+    }
+
+    /** @param array{url_hash: string, url: string, domain: string, title: ?string, description: ?string, image_url: ?string} $metadata */
+    private function hasCardMetadata(array $metadata): bool
+    {
+        return $metadata['description'] !== null || $metadata['image_url'] !== null;
+    }
+
+    /**
+     * @param  array{url_hash: string, url: string, domain: string, title: ?string, description: ?string, image_url: ?string}  $metadata
+     * @return array{url_hash: string, url: string, domain: string, title: ?string, description: ?string, image_url: ?string}
+     */
+    private function requireCardMetadata(array $metadata): array
+    {
+        if (! $this->hasCardMetadata($metadata)) {
+            throw ValidationException::withMessages(['url' => '説明または画像のカード情報がないURLは登録できません。']);
+        }
+
+        return $metadata;
+    }
+
+    /**
+     * @param  array{url_hash: string, url: string, domain: string, title: ?string, description: ?string, image_url: ?string}  $metadata
+     * @return array{url_hash: string, url: string, domain: string, title: ?string, description: ?string, image_url: ?string}
+     */
+    private function withUrl(array $metadata, string $url): array
+    {
+        $metadata['url_hash'] = hash('sha256', $url);
+        $metadata['url'] = $url;
+        $metadata['domain'] = strtolower((string) parse_url($url, PHP_URL_HOST));
+
+        return $metadata;
+    }
+
+    private function assertCardUrl(string $url): void
+    {
+        $this->assertPublicUrl($url);
+
+        if (strlen($url) > 2048) {
+            throw ValidationException::withMessages(['url' => 'カードのURLが長すぎます。']);
+        }
     }
 
     private function meta(DOMXPath $xpath, string $attribute, string $value): ?string
@@ -321,13 +503,43 @@ class LinkCardFetcher
             return $scheme.':'.$reference;
         }
 
-        if (str_starts_with($reference, '/')) {
-            return $scheme.'://'.$host.$port.$reference;
+        $referenceParts = parse_url($reference);
+
+        if ($referenceParts === false) {
+            throw ValidationException::withMessages(['url' => '移動先が不正なURLです。']);
         }
 
-        $directory = preg_replace('~/[^/]*$~', '/', $base['path'] ?? '/') ?: '/';
+        $referencePath = $referenceParts['path'] ?? '';
 
-        return $scheme.'://'.$host.$port.$directory.$reference;
+        if ($referencePath === '') {
+            $path = $base['path'] ?? '/';
+        } elseif (str_starts_with($referencePath, '/')) {
+            $path = $referencePath;
+        } else {
+            $directory = preg_replace('~/[^/]*$~', '/', $base['path'] ?? '/') ?: '/';
+            $path = $directory.$referencePath;
+        }
+
+        $segments = [];
+
+        foreach (explode('/', $path) as $segment) {
+            if ($segment === '' || $segment === '.') {
+                continue;
+            }
+
+            if ($segment === '..') {
+                array_pop($segments);
+
+                continue;
+            }
+
+            $segments[] = $segment;
+        }
+
+        $resolved = $scheme.'://'.$host.$port.'/'.implode('/', $segments);
+        $query = $referenceParts['query'] ?? ($referencePath === '' ? ($base['query'] ?? null) : null);
+
+        return $query === null ? $resolved : $resolved.'?'.$query;
     }
 
     /** @param array<string, mixed> $parts */

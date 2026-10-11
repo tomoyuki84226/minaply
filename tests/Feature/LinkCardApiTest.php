@@ -10,11 +10,16 @@ use App\Models\PlyComment;
 use App\Models\PostRequestContext;
 use App\Models\User;
 use App\Services\AttachmentThumbnailProcessor;
+use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Psr7\Request as GuzzleRequest;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Mockery;
 use RuntimeException;
 use Symfony\Component\Process\Process as SystemProcess;
 use Tests\TestCase;
@@ -111,8 +116,83 @@ class LinkCardApiTest extends TestCase
             ->assertJsonPath('title', 'HTML title');
     }
 
+    public function test_card_uses_metadata_from_canonical_link_destination(): void
+    {
+        Http::fake([
+            'https://93.184.216.34/source/page' => Http::response(<<<'HTML'
+                <html><head>
+                <link rel="alternate CANONICAL" href="../destination">
+                <title>Source title</title>
+                </head></html>
+                HTML, 200, ['Content-Type' => 'text/html']),
+            'https://93.184.216.34/destination' => Http::response(<<<'HTML'
+                <html><head>
+                <meta property="og:title" content="Destination title">
+                <meta property="og:description" content="Destination description">
+                </head></html>
+                HTML, 200, ['Content-Type' => 'text/html']),
+        ]);
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->postJson(route('api.cards.store'), ['url' => 'https://93.184.216.34/source/page'])
+            ->assertCreated()
+            ->assertJsonPath('id', hash('sha256', 'https://93.184.216.34/destination'))
+            ->assertJsonPath('url', 'https://93.184.216.34/destination')
+            ->assertJsonPath('domain', '93.184.216.34')
+            ->assertJsonPath('title', 'Destination title')
+            ->assertJsonPath('description', 'Destination description');
+
+        Http::assertSentCount(2);
+    }
+
+    public function test_card_falls_back_to_source_metadata_when_canonical_destination_has_no_card(): void
+    {
+        Storage::fake('public');
+        Http::fake([
+            'https://93.184.216.34/source' => Http::response(<<<'HTML'
+                <html><head>
+                <link rel="canonical" href="https://93.184.216.35/destination">
+                <meta property="og:title" content="Source title">
+                <meta property="og:description" content="Source description">
+                <meta property="og:image" content="/source-card.png">
+                </head></html>
+                HTML, 200, ['Content-Type' => 'text/html']),
+            'https://93.184.216.35/destination' => Http::response(
+                '<html><head><title>Destination without card</title></head></html>',
+                200,
+                ['Content-Type' => 'text/html'],
+            ),
+            'https://93.184.216.34/source-card.png' => Http::response($this->pngContents(), 200, ['Content-Type' => 'image/png']),
+        ]);
+        $user = User::factory()->create();
+
+        $response = $this->actingAs($user)
+            ->postJson(route('api.cards.store'), ['url' => 'https://93.184.216.34/source'])
+            ->assertCreated()
+            ->assertJsonPath('id', hash('sha256', 'https://93.184.216.35/destination'))
+            ->assertJsonPath('url', 'https://93.184.216.35/destination')
+            ->assertJsonPath('domain', '93.184.216.35')
+            ->assertJsonPath('title', 'Source title')
+            ->assertJsonPath('description', 'Source description');
+
+        $cardId = hash('sha256', 'https://93.184.216.35/destination');
+        $this->assertStringEndsWith("/storage/link-cards/$cardId.webp", $response->json('image_url'));
+        $this->assertDatabaseHas('link_cards', [
+            'url_hash' => $cardId,
+            'url' => 'https://93.184.216.35/destination',
+            'domain' => '93.184.216.35',
+            'title' => 'Source title',
+            'description' => 'Source description',
+            'image_url' => 'https://93.184.216.34/source-card.png',
+        ]);
+        Http::assertSentCount(3);
+    }
+
     public function test_card_without_description_and_image_is_rejected(): void
     {
+        Log::spy();
+        Log::shouldReceive('channel')->with('link_card')->andReturnSelf();
         Http::fake([
             'https://93.184.216.34/empty' => Http::response('<html><head><title>Empty</title></head></html>', 200, ['Content-Type' => 'text/html']),
         ]);
@@ -124,6 +204,88 @@ class LinkCardApiTest extends TestCase
             ->assertJsonValidationErrors('url');
 
         $this->assertDatabaseCount('link_cards', 0);
+        Log::shouldHaveReceived('warning')
+            ->once()
+            ->with(
+                'URLカードを取得できませんでした。',
+                Mockery::on(fn (array $context): bool => $context === [
+                    'url' => 'https://93.184.216.34/empty',
+                    'stage' => 'card_metadata_validation',
+                    'reason' => '説明または画像のカード情報がないURLは登録できません。',
+                    'exception' => 'Illuminate\\Validation\\ValidationException',
+                ]),
+            );
+    }
+
+    public function test_card_image_fetch_failure_logs_url_stage_and_reason(): void
+    {
+        Log::spy();
+        Log::shouldReceive('channel')->with('link_card')->andReturnSelf();
+        Storage::fake('public');
+        Http::fake([
+            'https://93.184.216.34/article' => Http::response(<<<'HTML'
+                <html><head>
+                <meta property="og:description" content="Description">
+                <meta property="og:image" content="/card.svg">
+                </head></html>
+                HTML, 200, ['Content-Type' => 'text/html']),
+            'https://93.184.216.34/card.svg' => Http::response('<svg></svg>', 200, ['Content-Type' => 'image/svg+xml']),
+        ]);
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->postJson(route('api.cards.store'), ['url' => 'https://93.184.216.34/article'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('url');
+
+        $this->assertDatabaseCount('link_cards', 0);
+        Log::shouldHaveReceived('warning')
+            ->once()
+            ->with(
+                'URLカードを取得できませんでした。',
+                Mockery::on(fn (array $context): bool => $context === [
+                    'url' => 'https://93.184.216.34/card.svg',
+                    'stage' => 'image_response_validation',
+                    'reason' => '対応していない形式のカード画像です。',
+                    'exception' => 'Illuminate\\Validation\\ValidationException',
+                    'http_status' => 200,
+                    'content_type' => 'image/svg+xml',
+                    'response_bytes' => 11,
+                ]),
+            );
+    }
+
+    public function test_card_connection_failure_logs_curl_error_details(): void
+    {
+        Log::spy();
+        Log::shouldReceive('channel')->with('link_card')->andReturnSelf();
+        $loggedContext = null;
+        Log::shouldReceive('warning')
+            ->once()
+            ->with('URLカードを取得できませんでした。', Mockery::capture($loggedContext));
+        $url = 'https://93.184.216.34/timeout';
+        $curlException = new ConnectException(
+            'cURL error 28: Operation timed out',
+            new GuzzleRequest('GET', $url),
+            null,
+            ['errno' => 28, 'error' => 'Operation timed out'],
+        );
+        Http::fake(fn () => throw new ConnectionException($curlException->getMessage(), 0, $curlException));
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->postJson(route('api.cards.store'), ['url' => $url])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('url');
+
+        $this->assertSame([
+            'url' => $url,
+            'stage' => 'page_request',
+            'reason' => 'cURL error 28: Operation timed out',
+            'exception' => ConnectionException::class,
+            'curl_errno' => 28,
+            'curl_error' => 'Operation timed out',
+        ], $loggedContext);
     }
 
     public function test_card_description_preserves_utf8_from_response_charset(): void
