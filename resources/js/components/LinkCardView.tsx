@@ -17,7 +17,7 @@ export default function LinkCardView({ card, compact = false, to, href }: LinkCa
                 </figure>
             )}
             <div className="content">
-                <p className="domain">{card.domain}</p>
+                {!compact && <p className="domain">{card.domain}</p>}
                 {card.title && <p className="title">{card.title}</p>}
                 {card.description && <p className="description">{card.description}</p>}
                 {!to && !href && <a href={card.url} target="_blank" rel="noreferrer">元のページを開く</a>}
