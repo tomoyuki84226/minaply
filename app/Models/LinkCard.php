@@ -11,6 +11,7 @@ class LinkCard extends Model
         'url_hash',
         'url',
         'domain',
+        'title',
         'description',
         'image_url',
         'image_path',

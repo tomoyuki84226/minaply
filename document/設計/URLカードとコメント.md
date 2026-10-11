@@ -6,6 +6,7 @@
 * 入力URLからHTMLを取得した時点でカード情報を保存する。
 * `link_cards.id` は内部リレーション専用の連番IDとし、APIやURLへ公開しない。
 * `og:url` がある場合は正規化した値、ない場合は正規化した入力URLのSHA-256ハッシュを `url_hash` とする。`url_hash` は一意とし、公開用のカードIDに使用する。
+* タイトルは `og:title`、`twitter:title`、`title` タグの順に取得する。
 * 説明は `og:description`、画像URLは `og:image` を優先し、各項目がない場合は対応する `twitter:description`、`twitter:image` を使用する。
 * HTMLはHTTPレスポンスのcharsetを優先し、指定がない場合はHTML内のmeta宣言を使用してUTF-8へ変換してから解析する。
 * 説明と画像URLがどちらも取得できないURLは保存しない。

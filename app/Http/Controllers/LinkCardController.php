@@ -15,7 +15,7 @@ class LinkCardController extends Controller
     public function index(): JsonResponse
     {
         $cards = LinkCard::query()
-            ->select(['id', 'url_hash', 'url', 'domain', 'description', 'image_url', 'image_path', 'created_at'])
+            ->select(['id', 'url_hash', 'url', 'domain', 'title', 'description', 'image_url', 'image_path', 'created_at'])
             ->latest()
             ->limit(50)
             ->get();
@@ -49,7 +49,7 @@ class LinkCardController extends Controller
 
         if ($knownCardId !== null) {
             $knownCard = LinkCard::query()
-                ->select(['id', 'url_hash', 'url', 'domain', 'description', 'image_url', 'image_path', 'created_at'])
+                ->select(['id', 'url_hash', 'url', 'domain', 'title', 'description', 'image_url', 'image_path', 'created_at'])
                 ->findOrFail($knownCardId);
 
             return response()->json($this->cardResponse($knownCard));
@@ -57,7 +57,7 @@ class LinkCardController extends Controller
 
         $metadata = $fetcher->fetch($inputUrl);
         $existingCard = LinkCard::query()
-            ->select(['id', 'url_hash', 'url', 'domain', 'description', 'image_url', 'image_path', 'created_at'])
+            ->select(['id', 'url_hash', 'url', 'domain', 'title', 'description', 'image_url', 'image_path', 'created_at'])
             ->where('url_hash', $metadata['url_hash'])
             ->first();
 
@@ -80,6 +80,7 @@ class LinkCardController extends Controller
                 [
                     'url' => $metadata['url'],
                     'domain' => $metadata['domain'],
+                    'title' => $metadata['title'],
                     'description' => $metadata['description'],
                     'image_url' => $metadata['image_url'],
                     'image_path' => $imagePath,
@@ -104,6 +105,7 @@ class LinkCardController extends Controller
             'id' => $card->url_hash,
             'url' => $card->url,
             'domain' => $card->domain,
+            'title' => $card->title,
             'description' => $card->description,
             'image_url' => $card->image_path === null
                 ? null

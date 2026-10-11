@@ -30,7 +30,7 @@ class PlyController extends Controller
         $plys = Ply::query()
             ->select(['id', 'ply_id', 'link_card_id', 'user_id', 'body', 'created_at'])
             ->with([
-                'card:id,url_hash,url,domain,description,image_path,created_at',
+                'card:id,url_hash,url,domain,title,description,image_path,created_at',
                 'user:id,user_id,display_name,avatar_url',
                 'attachments:id,attachment_id,ply_id,media_type,path,thumbnail_path,mime_type,size,width,height,duration_ms,status',
             ])
@@ -92,7 +92,7 @@ class PlyController extends Controller
     public function show(Ply $ply): JsonResponse
     {
         $ply->load([
-            'card:id,url_hash,url,domain,description,image_path,created_at',
+            'card:id,url_hash,url,domain,title,description,image_path,created_at',
             'user:id,user_id,display_name,avatar_url',
             'attachments:id,attachment_id,ply_id,media_type,path,thumbnail_path,mime_type,size,width,height,duration_ms,status',
         ]);
@@ -203,6 +203,7 @@ class PlyController extends Controller
             'id' => $card->url_hash,
             'url' => $card->url,
             'domain' => $card->domain,
+            'title' => $card->title,
             'description' => $card->description,
             'image_url' => $card->image_path === null ? null : Storage::disk('public')->url($card->image_path),
             'created_at' => $card->created_at,

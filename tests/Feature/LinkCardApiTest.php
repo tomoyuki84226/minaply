@@ -36,6 +36,9 @@ class LinkCardApiTest extends TestCase
             'https://93.184.216.34/article' => Http::response(<<<'HTML'
                 <html><head>
                 <meta property="og:url" content="https://93.184.216.34/canonical">
+                <meta property="og:title" content="OG title">
+                <meta name="twitter:title" content="Twitter title">
+                <title>HTML title</title>
                 <meta name="twitter:description" content="Twitter description">
                 <meta name="twitter:image" content="/card.png">
                 </head></html>
@@ -52,6 +55,7 @@ class LinkCardApiTest extends TestCase
         $response->assertCreated()
             ->assertJsonPath('id', $cardId)
             ->assertJsonPath('domain', '93.184.216.34')
+            ->assertJsonPath('title', 'OG title')
             ->assertJsonPath('description', 'Twitter description');
         $this->assertStringEndsWith("/storage/link-cards/$cardId.webp", $response->json('image_url'));
         Storage::disk('public')->assertExists("link-cards/$cardId.webp");
@@ -59,6 +63,7 @@ class LinkCardApiTest extends TestCase
         $this->assertDatabaseHas('link_cards', [
             'url_hash' => $cardId,
             'url' => 'https://93.184.216.34/canonical',
+            'title' => 'OG title',
             'image_url' => 'https://93.184.216.34/card.png',
             'image_path' => "link-cards/$cardId.webp",
         ]);
@@ -70,6 +75,36 @@ class LinkCardApiTest extends TestCase
             'url' => 'https://93.184.216.34/canonical',
         ])->assertOk()->assertJsonPath('id', $cardId);
         Http::assertSentCount(2);
+    }
+
+    public function test_card_title_falls_back_to_twitter_title_then_title_element(): void
+    {
+        Http::fake([
+            'https://93.184.216.34/twitter-title' => Http::response(<<<'HTML'
+                <html><head>
+                <meta name="twitter:title" content="Twitter title">
+                <title>HTML title</title>
+                <meta property="og:description" content="Description">
+                </head></html>
+                HTML, 200, ['Content-Type' => 'text/html']),
+            'https://93.184.216.34/html-title' => Http::response(<<<'HTML'
+                <html><head>
+                <title>  HTML title  </title>
+                <meta property="og:description" content="Description">
+                </head></html>
+                HTML, 200, ['Content-Type' => 'text/html']),
+        ]);
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->postJson(route('api.cards.store'), ['url' => 'https://93.184.216.34/twitter-title'])
+            ->assertCreated()
+            ->assertJsonPath('title', 'Twitter title');
+
+        $this->actingAs($user)
+            ->postJson(route('api.cards.store'), ['url' => 'https://93.184.216.34/html-title'])
+            ->assertCreated()
+            ->assertJsonPath('title', 'HTML title');
     }
 
     public function test_card_without_description_and_image_is_rejected(): void
@@ -439,6 +474,7 @@ class LinkCardApiTest extends TestCase
             'url_hash' => str_repeat('d', 64),
             'url' => 'https://example.com/feed',
             'domain' => 'example.com',
+            'title' => 'Feed title',
             'description' => 'Feed card',
         ]);
 
@@ -455,6 +491,7 @@ class LinkCardApiTest extends TestCase
             ->assertOk()
             ->assertJsonCount(2, 'items')
             ->assertJsonPath('items.0.card.id', $card->url_hash)
+            ->assertJsonPath('items.0.card.title', 'Feed title')
             ->assertJsonPath('items.0.ply.body', '後のコメント')
             ->assertJsonPath('items.0.ply.rating', 4)
             ->assertJsonPath('items.0.ply.user.display_name', 'Second User')
@@ -470,6 +507,7 @@ class LinkCardApiTest extends TestCase
             'url_hash' => str_repeat('f', 64),
             'url' => 'https://example.com/ply-detail',
             'domain' => 'example.com',
+            'title' => 'Ply detail title',
             'description' => 'Ply detail card',
         ]);
 
@@ -485,6 +523,7 @@ class LinkCardApiTest extends TestCase
         $this->getJson(route('api.plys.show', $plyId))
             ->assertOk()
             ->assertJsonPath('card.id', $card->url_hash)
+            ->assertJsonPath('card.title', 'Ply detail title')
             ->assertJsonPath('ply.id', $plyId)
             ->assertJsonPath('ply.user.display_name', 'Ply User')
             ->assertJsonPath('comments.0.body', 'plyへのコメント')

@@ -23,7 +23,7 @@ class LinkCardFetcher
         return hash('sha256', $this->normalizeUrl($url));
     }
 
-    /** @return array{url_hash: string, url: string, domain: string, description: ?string, image_url: ?string} */
+    /** @return array{url_hash: string, url: string, domain: string, title: ?string, description: ?string, image_url: ?string} */
     public function fetch(string $inputUrl): array
     {
         $inputUrl = $this->normalizeUrl($inputUrl);
@@ -117,7 +117,7 @@ class LinkCardFetcher
         throw ValidationException::withMessages(['url' => 'カード画像を取得できませんでした。']);
     }
 
-    /** @return array{url_hash: string, url: string, domain: string, description: ?string, image_url: ?string} */
+    /** @return array{url_hash: string, url: string, domain: string, title: ?string, description: ?string, image_url: ?string} */
     private function metadata(string $fetchedUrl, string $inputUrl, Response $response): array
     {
         if (! $response->successful()) {
@@ -152,6 +152,9 @@ class LinkCardFetcher
             : $this->normalizeUrl($this->resolveUrl($fetchedUrl, $ogUrl));
         $this->assertPublicUrl($canonicalUrl);
 
+        $title = $this->meta($xpath, 'property', 'og:title')
+            ?? $this->meta($xpath, 'name', 'twitter:title')
+            ?? $this->title($xpath);
         $description = $this->meta($xpath, 'property', 'og:description')
             ?? $this->meta($xpath, 'name', 'twitter:description');
         $imageUrl = $this->meta($xpath, 'property', 'og:image')
@@ -177,6 +180,7 @@ class LinkCardFetcher
             'url_hash' => hash('sha256', $canonicalUrl),
             'url' => $canonicalUrl,
             'domain' => strtolower((string) parse_url($canonicalUrl, PHP_URL_HOST)),
+            'title' => $title,
             'description' => $description,
             'image_url' => $imageUrl,
         ];
@@ -186,6 +190,13 @@ class LinkCardFetcher
     {
         $nodes = $xpath->query(sprintf('//meta[translate(@%s, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")="%s"]/@content', $attribute, strtolower($value)));
         $content = trim((string) $nodes?->item(0)?->nodeValue);
+
+        return $content === '' ? null : $content;
+    }
+
+    private function title(DOMXPath $xpath): ?string
+    {
+        $content = trim((string) $xpath->query('//title')?->item(0)?->textContent);
 
         return $content === '' ? null : $content;
     }

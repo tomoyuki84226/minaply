@@ -2,6 +2,7 @@ export type LinkCard = {
     id: string;
     url: string;
     domain: string;
+    title: string | null;
     description: string | null;
     image_url: string | null;
     created_at: string;

@@ -13,6 +13,7 @@ return new class extends Migration
             $table->char('url_hash', 64)->unique();
             $table->string('url', 2048);
             $table->string('domain', 253)->index();
+            $table->text('title')->nullable();
             $table->text('description')->nullable();
             $table->string('image_url', 2048)->nullable();
             $table->string('image_path', 2048)->nullable();

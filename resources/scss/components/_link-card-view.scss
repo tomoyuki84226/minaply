@@ -31,6 +31,10 @@
             margin-top: 0;
             font-size: 0.875rem;
         }
+
+        > .title {
+            font-weight: bold;
+        }
     }
 
     &.compact {
@@ -45,12 +49,16 @@
             > .content {
                 padding: 0.75rem;
 
+                > .title,
                 > .description {
                     display: -webkit-box;
                     overflow: hidden;
-                    margin-bottom: 0;
                     -webkit-box-orient: vertical;
                     -webkit-line-clamp: 2;
+                }
+
+                > .description {
+                    margin-bottom: 0;
                 }
             }
         }
