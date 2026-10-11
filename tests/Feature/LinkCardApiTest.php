@@ -75,6 +75,10 @@ class LinkCardApiTest extends TestCase
             'url' => 'https://93.184.216.34/canonical',
         ])->assertOk()->assertJsonPath('id', $cardId);
         Http::assertSentCount(2);
+
+        foreach (Http::recorded() as [$request]) {
+            $this->assertSame('2.0', $request->toPsrRequest()->getProtocolVersion());
+        }
     }
 
     public function test_card_title_falls_back_to_twitter_title_then_title_element(): void

@@ -41,6 +41,7 @@ class LinkCardFetcher
                     'User-Agent' => 'minaply-link-card/1.0',
                 ])->withOptions([
                     'allow_redirects' => false,
+                    'version' => 2.0,
                     'curl' => [CURLOPT_RESOLVE => ["$host:$port:$resolvedAddress"]],
                 ])->connectTimeout(5)
                     ->timeout(10)
@@ -82,6 +83,7 @@ class LinkCardFetcher
                     'User-Agent' => 'minaply-link-card/1.0',
                 ])->withOptions([
                     'allow_redirects' => false,
+                    'version' => 2.0,
                     'curl' => [CURLOPT_RESOLVE => ["$host:$port:$resolvedAddress"]],
                 ])->connectTimeout(5)
                     ->timeout(15)
