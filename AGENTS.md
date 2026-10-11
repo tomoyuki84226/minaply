@@ -21,6 +21,8 @@ cd /web/minaply
 ```
 
 Vagrant が起動していない場合は、`vagrant ssh` の前に `vagrant up` を実行すること。
+`vagrant up` と `vagrant reload` は、VMの起動後に共有フォルダーを登録・マウントするため、コマンドが完了するまで待つこと。途中で実行を打ち切ると、VMがrunningでも `/web` が空のままになる場合がある。
+VMがrunningなのに `/web/minaply` が存在しない場合は、`vagrant reload` を実行して完了まで待ち、共有フォルダーを復旧してから作業を続けること。
 
 composerとnodeパッケージで不足しているものがあればその場で導入して良い。
 dnf apt は指示を仰ぐこと。
