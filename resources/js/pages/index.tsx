@@ -7,6 +7,7 @@ import type { DefaultLayoutContext } from '../components/Layout/DefaultLayout';
 import csrfToken from '../lib/csrfToken';
 import { cacheData, getCachedData } from '../lib/dataCache';
 import { responseMessage } from '../lib/response';
+import useAttachmentThumbnailPolling from '../lib/useAttachmentThumbnailPolling';
 import type { FeedItem, LinkCard } from '../types/link-card';
 
 const feedCacheKey = 'feed';
@@ -44,6 +45,11 @@ export default function HomePage() {
 
         return () => controller.abort();
     }, [loadFeed, shouldRestoreCache]);
+
+    useAttachmentThumbnailPolling(
+        items.flatMap((item) => item.ply.attachments),
+        loadFeed,
+    );
 
     const registerCard = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();

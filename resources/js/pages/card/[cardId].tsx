@@ -6,6 +6,7 @@ import PlyView from '../../components/PlyView';
 import type { DefaultLayoutContext } from '../../components/Layout/DefaultLayout';
 import { cacheData, getCachedData } from '../../lib/dataCache';
 import { responseMessage } from '../../lib/response';
+import useAttachmentThumbnailPolling from '../../lib/useAttachmentThumbnailPolling';
 import type { LinkCard, Ply } from '../../types/link-card';
 
 type PlysResponse = { rating: number | null; plys: Ply[] };
@@ -80,6 +81,11 @@ export default function CardPage() {
         load();
         return () => controller.abort();
     }, [cardCacheKey, cardId, loadPlys, plysCacheKey, shouldRestoreCache]);
+
+    useAttachmentThumbnailPolling(
+        plys.flatMap((ply) => ply.attachments),
+        loadPlys,
+    );
 
     if (isLoading) return <main className="card-page"><p>カードを読み込んでいます…</p></main>;
     if (!card) return <main className="card-page"><p>カードが見つかりませんでした。</p></main>;

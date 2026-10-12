@@ -146,6 +146,46 @@ class LinkCardApiTest extends TestCase
         Http::assertSentCount(2);
     }
 
+    public function test_card_reuses_stored_image_when_image_url_matches_an_existing_card(): void
+    {
+        Storage::fake('public');
+        Http::fake([
+            'https://93.184.216.34/first' => Http::response(<<<'HTML'
+                <html><head>
+                <meta property="og:description" content="First description">
+                <meta property="og:image" content="/shared.png">
+                </head></html>
+                HTML, 200, ['Content-Type' => 'text/html']),
+            'https://93.184.216.34/second' => Http::response(<<<'HTML'
+                <html><head>
+                <meta property="og:description" content="Second description">
+                <meta property="og:image" content="/shared.png">
+                </head></html>
+                HTML, 200, ['Content-Type' => 'text/html']),
+            'https://93.184.216.34/shared.png' => Http::response($this->pngContents(), 200, ['Content-Type' => 'image/png']),
+        ]);
+        $user = User::factory()->create();
+
+        $firstResponse = $this->actingAs($user)
+            ->postJson(route('api.cards.store'), ['url' => 'https://93.184.216.34/first'])
+            ->assertCreated();
+        $secondResponse = $this->actingAs($user)
+            ->postJson(route('api.cards.store'), ['url' => 'https://93.184.216.34/second'])
+            ->assertCreated();
+
+        $firstCardId = hash('sha256', 'https://93.184.216.34/first');
+        $secondCardId = hash('sha256', 'https://93.184.216.34/second');
+        $this->assertSame($firstResponse->json('image_url'), $secondResponse->json('image_url'));
+        Storage::disk('public')->assertExists("link-cards/$firstCardId.webp");
+        Storage::disk('public')->assertMissing("link-cards/$secondCardId.webp");
+        $this->assertDatabaseHas('link_cards', [
+            'url_hash' => $secondCardId,
+            'image_url' => 'https://93.184.216.34/shared.png',
+            'image_path' => "link-cards/$firstCardId.webp",
+        ]);
+        Http::assertSentCount(3);
+    }
+
     public function test_card_falls_back_to_source_metadata_when_canonical_destination_has_no_card(): void
     {
         Storage::fake('public');
