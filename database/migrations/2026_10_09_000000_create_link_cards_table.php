@@ -18,6 +18,8 @@ return new class extends Migration
             $table->string('image_url', 2048)->nullable();
             $table->string('image_path', 2048)->nullable();
             $table->timestamps();
+
+            $table->index('image_url', null, 'hash');
         });
 
         Schema::create('link_card_sources', function (Blueprint $table) {

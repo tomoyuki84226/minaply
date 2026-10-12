@@ -70,9 +70,17 @@ class LinkCardController extends Controller
             return response()->json($this->cardResponse($existingCard));
         }
 
-        $imagePath = $metadata['image_url'] === null
-            ? null
-            : $imageStorage->store($metadata['image_url'], $metadata['url_hash'], $fetcher);
+        $imagePath = null;
+
+        if ($metadata['image_url'] !== null) {
+            $imagePath = LinkCard::query()
+                ->where('image_url', $metadata['image_url'])
+                ->whereNotNull('image_path')
+                ->orderBy('id')
+                ->value('image_path');
+
+            $imagePath ??= $imageStorage->store($metadata['image_url'], $metadata['url_hash'], $fetcher);
+        }
 
         $card = db_transaction(function (string $connection) use ($imagePath, $metadata, $sourceId): LinkCard {
             $card = LinkCard::on($connection)->firstOrCreate(
