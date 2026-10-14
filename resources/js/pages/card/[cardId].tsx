@@ -7,7 +7,7 @@ import type { DefaultLayoutContext } from '../../components/Layout/DefaultLayout
 import { cacheData, getCachedData } from '../../lib/dataCache';
 import { responseMessage } from '../../lib/response';
 import useAttachmentThumbnailPolling from '../../lib/useAttachmentThumbnailPolling';
-import type { LinkCard, Ply } from '../../types/link-card';
+import type { LinkCard, Ply, ReactionSummary } from '../../types/link-card';
 
 type PlysResponse = { rating: number | null; plys: Ply[] };
 
@@ -23,7 +23,7 @@ export default function CardPage() {
     }));
     const [card, setCard] = useState<LinkCard | null>(() => initialData.card ?? null);
     const [plys, setPlys] = useState<Ply[]>(() => initialData.plys?.plys ?? []);
-    const [rating, setRating] = useState(() => initialData.plys?.rating ?? 5);
+    const [rating, setRating] = useState<number | null>(() => initialData.plys?.rating ?? null);
     const [isLoading, setIsLoading] = useState(() => initialData.card === undefined || initialData.plys === undefined);
 
     const loadPlys = useCallback(async (signal?: AbortSignal) => {
@@ -34,7 +34,7 @@ export default function CardPage() {
         if (!response.ok) throw new Error(await responseMessage(response));
         const data = await response.json() as PlysResponse;
         setPlys(data.plys);
-        setRating(data.rating ?? 5);
+        setRating(data.rating);
         cacheData(`card-plys:${cardId}`, data);
     }, [cardId]);
 
@@ -46,7 +46,7 @@ export default function CardPage() {
 
             setCard(storedCard ?? null);
             setPlys(storedPlys?.plys ?? []);
-            setRating(storedPlys?.rating ?? 5);
+            setRating(storedPlys?.rating ?? null);
 
             if (storedCard !== undefined && storedPlys !== undefined) {
                 setIsLoading(false);
@@ -87,6 +87,15 @@ export default function CardPage() {
         loadPlys,
     );
 
+    const updatePlyReaction = (plyId: string, reactions: ReactionSummary) => {
+        setPlys((currentPlys) => {
+            const updatedPlys = currentPlys.map((ply) => ply.id === plyId ? { ...ply, reactions } : ply);
+            cacheData(plysCacheKey, { rating, plys: updatedPlys });
+
+            return updatedPlys;
+        });
+    };
+
     if (isLoading) return <main className="card-page"><p>カードを読み込んでいます…</p></main>;
     if (!card) return <main className="card-page"><p>カードが見つかりませんでした。</p></main>;
 
@@ -97,14 +106,22 @@ export default function CardPage() {
             {currentUser ? (
                 <section className="ply-entry" aria-labelledby="ply-entry-title">
                     <h2 id="ply-entry-title">plyを投稿</h2>
-                    <PlyForm cardId={card.id} initialRating={rating} onPosted={loadPlys} />
+                    <PlyForm cardId={card.id} initialRating={rating ?? 5} onPosted={loadPlys} />
                 </section>
             ) : <p>plyを投稿するにはログインが必要です。</p>}
             <section className="ply-list" aria-labelledby="plys-title">
                 <h2 id="plys-title">ply</h2>
                 {plys.length === 0
                     ? <p>まだplyはありません。</p>
-                    : plys.map((ply) => <PlyView key={ply.id} ply={ply} to={`/ply/${encodeURIComponent(ply.id)}`} />)}
+                    : plys.map((ply) => (
+                        <PlyView
+                            key={ply.id}
+                            ply={ply}
+                            to={`/ply/${encodeURIComponent(ply.id)}`}
+                            canReact={currentUser !== null}
+                            onReactionChanged={(reactions) => updatePlyReaction(ply.id, reactions)}
+                        />
+                    ))}
             </section>
         </main>
     );

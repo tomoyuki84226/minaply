@@ -25,15 +25,25 @@ class PlyController extends Controller
 {
     public function __construct(private readonly PostRequestContextRecorder $contextRecorder) {}
 
-    public function feed(): JsonResponse
+    public function feed(Request $request): JsonResponse
     {
+        /** @var User|null $currentUser */
+        $currentUser = $request->user();
+        $relations = [
+            'card:id,url_hash,url,domain,title,description,image_path,created_at',
+            'user:id,user_id,display_name,avatar_url',
+            'attachments:id,attachment_id,ply_id,media_type,path,thumbnail_path,mime_type,size,width,height,duration_ms,status',
+        ];
+        if ($currentUser !== null) {
+            $relations['reactions'] = fn ($query) => $query
+                ->select(['id', 'ply_id', 'reaction'])
+                ->where('user_id', $currentUser->id);
+        }
+
         $plys = Ply::query()
             ->select(['id', 'ply_id', 'link_card_id', 'user_id', 'body', 'created_at'])
-            ->with([
-                'card:id,url_hash,url,domain,title,description,image_path,created_at',
-                'user:id,user_id,display_name,avatar_url',
-                'attachments:id,attachment_id,ply_id,media_type,path,thumbnail_path,mime_type,size,width,height,duration_ms,status',
-            ])
+            ->with($relations)
+            ->withCount($this->reactionCountRelations())
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->get();
@@ -53,13 +63,23 @@ class PlyController extends Controller
 
     public function index(Request $request, LinkCard $linkCard): JsonResponse
     {
+        /** @var User|null $currentUser */
+        $currentUser = $request->user();
+        $relations = [
+            'user:id,user_id,display_name,avatar_url',
+            'attachments:id,attachment_id,ply_id,media_type,path,thumbnail_path,mime_type,size,width,height,duration_ms,status',
+        ];
+        if ($currentUser !== null) {
+            $relations['reactions'] = fn ($query) => $query
+                ->select(['id', 'ply_id', 'reaction'])
+                ->where('user_id', $currentUser->id);
+        }
+
         $plys = Ply::query()
             ->select(['id', 'ply_id', 'link_card_id', 'user_id', 'body', 'created_at'])
             ->where('link_card_id', $linkCard->id)
-            ->with([
-                'user:id,user_id,display_name,avatar_url',
-                'attachments:id,attachment_id,ply_id,media_type,path,thumbnail_path,mime_type,size,width,height,duration_ms,status',
-            ])
+            ->with($relations)
+            ->withCount($this->reactionCountRelations())
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->get();
@@ -71,8 +91,6 @@ class PlyController extends Controller
             ->get()
             ->keyBy('user_id');
 
-        /** @var User|null $currentUser */
-        $currentUser = $request->user();
         $currentRating = $currentUser === null
             ? null
             : LinkCardRating::query()
@@ -89,26 +107,43 @@ class PlyController extends Controller
         ]);
     }
 
-    public function show(Ply $ply): JsonResponse
+    public function show(Request $request, Ply $ply): JsonResponse
     {
-        $ply->load([
+        /** @var User|null $currentUser */
+        $currentUser = $request->user();
+        $plyRelations = [
             'card:id,url_hash,url,domain,title,description,image_path,created_at',
             'user:id,user_id,display_name,avatar_url',
             'attachments:id,attachment_id,ply_id,media_type,path,thumbnail_path,mime_type,size,width,height,duration_ms,status',
-        ]);
+        ];
+        if ($currentUser !== null) {
+            $plyRelations['reactions'] = fn ($query) => $query
+                ->select(['id', 'ply_id', 'reaction'])
+                ->where('user_id', $currentUser->id);
+        }
+        $ply->load($plyRelations);
+        $ply->loadCount($this->reactionCountRelations());
 
         $rating = LinkCardRating::query()
             ->where('link_card_id', $ply->link_card_id)
             ->where('user_id', $ply->user_id)
             ->value('rating');
 
+        $commentRelations = [
+            'user:id,user_id,display_name,avatar_url',
+            'attachments:id,attachment_id,ply_comment_id,media_type,path,thumbnail_path,mime_type,size,width,height,duration_ms,status',
+        ];
+        if ($currentUser !== null) {
+            $commentRelations['reactions'] = fn ($query) => $query
+                ->select(['id', 'ply_comment_id', 'reaction'])
+                ->where('user_id', $currentUser->id);
+        }
+
         $comments = PlyComment::query()
             ->select(['id', 'comment_id', 'ply_id', 'user_id', 'body', 'created_at'])
             ->where('ply_id', $ply->id)
-            ->with([
-                'user:id,user_id,display_name,avatar_url',
-                'attachments:id,attachment_id,ply_comment_id,media_type,path,thumbnail_path,mime_type,size,width,height,duration_ms,status',
-            ])
+            ->with($commentRelations)
+            ->withCount($this->reactionCountRelations())
             ->orderBy('created_at')
             ->orderBy('id')
             ->get();
@@ -217,6 +252,7 @@ class PlyController extends Controller
             'id' => $ply->ply_id,
             'body' => $ply->body,
             'rating' => $rating,
+            'reactions' => $this->reactionResponse($ply),
             'created_at' => $ply->created_at,
             'user' => [
                 'user_id' => $ply->user->user_id,
@@ -233,6 +269,7 @@ class PlyController extends Controller
         return [
             'id' => $comment->comment_id,
             'body' => $comment->body,
+            'reactions' => $this->reactionResponse($comment),
             'created_at' => $comment->created_at,
             'user' => [
                 'user_id' => $comment->user->user_id,
@@ -261,6 +298,29 @@ class PlyController extends Controller
             'height' => $attachment->height,
             'duration_ms' => $attachment->duration_ms,
             'status' => $attachment->status,
+        ];
+    }
+
+    /** @return array<string, callable> */
+    private function reactionCountRelations(): array
+    {
+        return [
+            'reactions as good_reactions_count' => fn ($query) => $query->where('reaction', 'good'),
+            'reactions as bad_reactions_count' => fn ($query) => $query->where('reaction', 'bad'),
+        ];
+    }
+
+    /** @return array{good: int, bad: int, current: string|null} */
+    private function reactionResponse(Ply|PlyComment $content): array
+    {
+        $current = $content->relationLoaded('reactions')
+            ? $content->getRelation('reactions')->first()?->reaction
+            : null;
+
+        return [
+            'good' => (int) $content->getAttribute('good_reactions_count'),
+            'bad' => (int) $content->getAttribute('bad_reactions_count'),
+            'current' => $current,
         ];
     }
 }

@@ -48,4 +48,10 @@ class Ply extends Model
     {
         return $this->hasMany(PlyComment::class);
     }
+
+    /** @return HasMany<ContentReaction, $this> */
+    public function reactions(): HasMany
+    {
+        return $this->hasMany(ContentReaction::class);
+    }
 }

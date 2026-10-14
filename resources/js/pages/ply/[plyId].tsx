@@ -8,7 +8,7 @@ import type { DefaultLayoutContext } from '../../components/Layout/DefaultLayout
 import { cacheData, getCachedData } from '../../lib/dataCache';
 import { responseMessage } from '../../lib/response';
 import useAttachmentThumbnailPolling from '../../lib/useAttachmentThumbnailPolling';
-import type { LinkCard, Ply, PlyComment } from '../../types/link-card';
+import type { LinkCard, Ply, PlyComment, ReactionSummary } from '../../types/link-card';
 
 type PlyResponse = { card: LinkCard; ply: Ply; comments: PlyComment[] };
 
@@ -58,6 +58,33 @@ export default function PlyPage() {
         loadPly,
     );
 
+    const updatePlyReaction = (reactions: ReactionSummary) => {
+        setData((currentData) => {
+            if (currentData === null) return null;
+
+            const updatedData = { ...currentData, ply: { ...currentData.ply, reactions } };
+            cacheData(cacheKey, updatedData);
+
+            return updatedData;
+        });
+    };
+
+    const updateCommentReaction = (commentId: string, reactions: ReactionSummary) => {
+        setData((currentData) => {
+            if (currentData === null) return null;
+
+            const updatedData = {
+                ...currentData,
+                comments: currentData.comments.map((comment) => comment.id === commentId
+                    ? { ...comment, reactions }
+                    : comment),
+            };
+            cacheData(cacheKey, updatedData);
+
+            return updatedData;
+        });
+    };
+
     if (isLoading) return <main className="ply-page"><p>plyを読み込んでいます…</p></main>;
     if (!data) return <main className="ply-page"><p>plyが見つかりませんでした。</p></main>;
 
@@ -65,7 +92,11 @@ export default function PlyPage() {
         <main className="ply-page">
             <h1>ply</h1>
             <LinkCardView card={data.card} compact to={`/card/${encodeURIComponent(data.card.id)}`} />
-            <PlyView ply={data.ply} />
+            <PlyView
+                ply={data.ply}
+                canReact={currentUser !== null}
+                onReactionChanged={updatePlyReaction}
+            />
             {currentUser ? (
                 <section className="comment-entry" aria-labelledby="comment-entry-title">
                     <h2 id="comment-entry-title">コメントを投稿</h2>
@@ -76,7 +107,14 @@ export default function PlyPage() {
                 <h2 id="comments-title">コメント</h2>
                 {data.comments.length === 0
                     ? <p>まだコメントはありません。</p>
-                    : data.comments.map((comment) => <PlyCommentView key={comment.id} comment={comment} />)}
+                    : data.comments.map((comment) => (
+                        <PlyCommentView
+                            key={comment.id}
+                            comment={comment}
+                            canReact={currentUser !== null}
+                            onReactionChanged={(reactions) => updateCommentReaction(comment.id, reactions)}
+                        />
+                    ))}
             </section>
         </main>
     );

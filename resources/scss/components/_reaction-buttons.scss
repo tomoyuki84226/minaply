@@ -1,0 +1,28 @@
+.reaction-buttons {
+    display: flex;
+    gap: 0.25rem;
+
+    > button {
+        min-width: 3.5rem;
+        padding: 0.25rem 0.5rem;
+        border: 1px solid var(--color-border);
+        border-radius: 0.5rem;
+        color: var(--color-text);
+        background: var(--color-board-close);
+
+        &[aria-pressed='true'] {
+            outline: 2px solid var(--color-text);
+            outline-offset: 1px;
+        }
+
+        &:disabled {
+            cursor: default;
+            opacity: 0.6;
+        }
+
+        &:focus-visible {
+            outline: 2px solid var(--color-text);
+            outline-offset: 2px;
+        }
+    }
+}

@@ -12,6 +12,11 @@ class PlyComment extends Model
 
     protected $fillable = ['comment_id', 'ply_id', 'user_id', 'post_request_context_id', 'body'];
 
+    public function getRouteKeyName(): string
+    {
+        return 'comment_id';
+    }
+
     /** @return BelongsTo<Ply, $this> */
     public function ply(): BelongsTo
     {
@@ -34,5 +39,11 @@ class PlyComment extends Model
     public function attachments(): HasMany
     {
         return $this->hasMany(PlyCommentAttachment::class);
+    }
+
+    /** @return HasMany<ContentReaction, $this> */
+    public function reactions(): HasMany
+    {
+        return $this->hasMany(ContentReaction::class);
     }
 }

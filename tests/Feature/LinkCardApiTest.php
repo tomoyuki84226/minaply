@@ -738,6 +738,64 @@ class LinkCardApiTest extends TestCase
         $this->assertDatabaseCount('ply_comments', 1);
     }
 
+    public function test_users_can_react_to_plys_and_comments_and_change_or_remove_their_reaction(): void
+    {
+        $author = User::factory()->create();
+        $firstUser = User::factory()->create();
+        $secondUser = User::factory()->create();
+        $card = LinkCard::query()->create([
+            'url_hash' => str_repeat('4', 64),
+            'url' => 'https://example.com/reactions',
+            'domain' => 'example.com',
+            'description' => 'Reaction card',
+        ]);
+
+        $plyId = $this->actingAs($author)->postJson(route('api.cards.plys.store', $card), [
+            'body' => '評価対象のply',
+            'rating' => 3,
+        ])->assertCreated()->json('id');
+        $this->postJson(route('api.plys.comments.store', $plyId), [
+            'body' => '評価対象のコメント',
+        ])->assertCreated();
+        $commentId = PlyComment::query()->sole()->comment_id;
+
+        $this->app['auth']->forgetGuards();
+        $this->patchJson(route('api.plys.reaction.update', $plyId), ['reaction' => 'good'])
+            ->assertUnauthorized();
+
+        $this->actingAs($firstUser)
+            ->patchJson(route('api.plys.reaction.update', $plyId), ['reaction' => 'good'])
+            ->assertOk()
+            ->assertExactJson(['good' => 1, 'bad' => 0, 'current' => 'good']);
+        $this->patchJson(route('api.ply-comments.reaction.update', $commentId), ['reaction' => 'bad'])
+            ->assertOk()
+            ->assertExactJson(['good' => 0, 'bad' => 1, 'current' => 'bad']);
+
+        $this->actingAs($secondUser)
+            ->patchJson(route('api.plys.reaction.update', $plyId), ['reaction' => 'bad'])
+            ->assertOk()
+            ->assertExactJson(['good' => 1, 'bad' => 1, 'current' => 'bad']);
+
+        $this->actingAs($firstUser)
+            ->getJson(route('api.plys.show', $plyId))
+            ->assertOk()
+            ->assertJsonPath('ply.reactions.good', 1)
+            ->assertJsonPath('ply.reactions.bad', 1)
+            ->assertJsonPath('ply.reactions.current', 'good')
+            ->assertJsonPath('comments.0.reactions.good', 0)
+            ->assertJsonPath('comments.0.reactions.bad', 1)
+            ->assertJsonPath('comments.0.reactions.current', 'bad');
+
+        $this->patchJson(route('api.plys.reaction.update', $plyId), ['reaction' => 'bad'])
+            ->assertOk()
+            ->assertExactJson(['good' => 0, 'bad' => 2, 'current' => 'bad']);
+        $this->patchJson(route('api.plys.reaction.update', $plyId), ['reaction' => null])
+            ->assertOk()
+            ->assertExactJson(['good' => 0, 'bad' => 1, 'current' => null]);
+
+        $this->assertDatabaseCount('content_reactions', 2);
+    }
+
     public function test_ply_and_comment_record_separate_request_contexts_that_can_expire(): void
     {
         $user = User::factory()->create();

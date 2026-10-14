@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -91,6 +92,24 @@ return new class extends Migration
             $table->index(['ply_id', 'created_at']);
         });
 
+        Schema::create('content_reactions', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('ply_id')->nullable()->constrained('plys')->cascadeOnDelete();
+            $table->foreignId('ply_comment_id')->nullable()->constrained('ply_comments')->cascadeOnDelete();
+            $table->enum('reaction', ['good', 'bad']);
+            $table->timestamps();
+
+            $table->unique(['user_id', 'ply_id']);
+            $table->unique(['user_id', 'ply_comment_id']);
+            $table->index(['ply_id', 'reaction']);
+            $table->index(['ply_comment_id', 'reaction']);
+        });
+
+        if (DB::getDriverName() === 'pgsql') {
+            DB::statement('ALTER TABLE content_reactions ADD CONSTRAINT content_reactions_single_target CHECK (num_nonnulls(ply_id, ply_comment_id) = 1)');
+        }
+
         Schema::create('ply_comment_attachments', function (Blueprint $table) {
             $table->id();
             $table->char('attachment_id', 22)->unique();
@@ -113,6 +132,7 @@ return new class extends Migration
     public function down(): void
     {
         Schema::dropIfExists('ply_comment_attachments');
+        Schema::dropIfExists('content_reactions');
         Schema::dropIfExists('ply_comments');
         Schema::dropIfExists('ply_attachments');
         Schema::dropIfExists('plys');

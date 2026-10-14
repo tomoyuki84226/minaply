@@ -21,10 +21,19 @@ export type Attachment = {
     status: 'pending' | 'processing' | 'ready' | 'failed';
 };
 
+export type ReactionValue = 'good' | 'bad';
+
+export type ReactionSummary = {
+    good: number;
+    bad: number;
+    current: ReactionValue | null;
+};
+
 export type Ply = {
     id: string;
     body: string;
     rating: number;
+    reactions: ReactionSummary;
     created_at: string;
     user: {
         user_id: string;
@@ -37,6 +46,7 @@ export type Ply = {
 export type PlyComment = {
     id: string;
     body: string;
+    reactions: ReactionSummary;
     created_at: string;
     user: {
         user_id: string;

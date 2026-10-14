@@ -8,7 +8,7 @@ import csrfToken from '../lib/csrfToken';
 import { cacheData, getCachedData } from '../lib/dataCache';
 import { responseMessage } from '../lib/response';
 import useAttachmentThumbnailPolling from '../lib/useAttachmentThumbnailPolling';
-import type { FeedItem, LinkCard } from '../types/link-card';
+import type { FeedItem, LinkCard, ReactionSummary } from '../types/link-card';
 
 const feedCacheKey = 'feed';
 
@@ -50,6 +50,17 @@ export default function HomePage() {
         items.flatMap((item) => item.ply.attachments),
         loadFeed,
     );
+
+    const updatePlyReaction = (plyId: string, reactions: ReactionSummary) => {
+        setItems((currentItems) => {
+            const updatedItems = currentItems.map((item) => item.ply.id === plyId
+                ? { ...item, ply: { ...item.ply, reactions } }
+                : item);
+            cacheData(feedCacheKey, updatedItems);
+
+            return updatedItems;
+        });
+    };
 
     const registerCard = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
@@ -97,7 +108,12 @@ export default function HomePage() {
                         {items.map((item) => (
                             <article key={item.ply.id} className="feed-item">
                                 <LinkCardView card={item.card} compact to={`/card/${encodeURIComponent(item.card.id)}`} />
-                                <PlyView ply={item.ply} to={`/ply/${encodeURIComponent(item.ply.id)}`} />
+                                <PlyView
+                                    ply={item.ply}
+                                    to={`/ply/${encodeURIComponent(item.ply.id)}`}
+                                    canReact={currentUser !== null}
+                                    onReactionChanged={(reactions) => updatePlyReaction(item.ply.id, reactions)}
+                                />
                             </article>
                         ))}
                     </div>

@@ -36,6 +36,10 @@
 * 本番環境では `php artisan queue:work database --queue=default --sleep=3 --tries=2 --timeout=60 --max-time=3600` をsystemd等で常駐実行し、デプロイ時に `php artisan queue:restart` を実行する。Vagrant用のユニット定義は `deploy/minaply-queue.service` とする。ワーカーが停止している間は添付の処理状態が `pending` のままとなる。
 * plyにはコメントを投稿できる。コメントには投稿者のアバターと名前を表示する。
 * plyとコメントの投稿にはログインを必要とし、閲覧は公開する。
+* plyとコメントにはログインユーザーがgoodまたはbadを1件だけ付けられる。同じ評価を再度選択した場合は解除し、別の評価を選択した場合は切り替える。
+* 評価は `content_reactions` に保存し、`ply_id` と `ply_comment_id` のどちらか片方だけを持たせる。ユーザーと各対象の組み合わせを一意にする。
+* plyとコメントにはgood・badの件数を表示し、ログインユーザー自身が選択した評価を判別できるようにする。
+* 評価更新後は一覧を再取得せず、更新APIが返す件数と選択状態で表示中の対象だけを更新し、対応するデータキャッシュにも同じ変更を反映する。
 
 ## 投稿時の識別情報
 

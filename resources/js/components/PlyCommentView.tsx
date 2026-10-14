@@ -1,11 +1,18 @@
 import { Link } from 'react-router-dom';
-import type { PlyComment } from '../types/link-card';
+import type { PlyComment, ReactionSummary } from '../types/link-card';
 import UserAvatar from './UserAvatar';
 import AutoLinkText from './AutoLinkText';
 import TextLinkCards from './TextLinkCards';
 import MediaAttachments from './MediaAttachments';
+import ReactionButtons from './ReactionButtons';
 
-export default function PlyCommentView({ comment }: { comment: PlyComment }) {
+type PlyCommentViewProps = {
+    comment: PlyComment;
+    canReact: boolean;
+    onReactionChanged: (reactions: ReactionSummary) => void;
+};
+
+export default function PlyCommentView({ comment, canReact, onReactionChanged }: PlyCommentViewProps) {
     return (
         <article className="ply-comment-view">
             <header>
@@ -13,13 +20,22 @@ export default function PlyCommentView({ comment }: { comment: PlyComment }) {
                     <UserAvatar user={comment.user} className="avatar" />
                     <span>{comment.user.display_name?.trim() || comment.user.user_id}</span>
                 </Link>
-                <time dateTime={comment.created_at}>
-                    {new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(comment.created_at))}
-                </time>
             </header>
             <p className="body unconfirmet"><AutoLinkText text={comment.body} /></p>
             <TextLinkCards text={comment.body} />
             <MediaAttachments attachments={comment.attachments} />
+            <div className="meta">
+                <ReactionButtons
+                    target="comment"
+                    targetId={comment.id}
+                    reactions={comment.reactions}
+                    canReact={canReact}
+                    onChanged={onReactionChanged}
+                />
+                <time dateTime={comment.created_at}>
+                    {new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(comment.created_at))}
+                </time>
+            </div>
         </article>
     );
 }

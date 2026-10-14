@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ContentReactionController;
 use App\Http\Controllers\CurrentUserController;
 use App\Http\Controllers\LinkCardController;
 use App\Http\Controllers\OAuthAccountController;
@@ -58,4 +59,10 @@ Route::middleware(['auth:sanctum', 'user.not-deleted'])->group(function (): void
     Route::post('/plys/{ply}/comments', [PlyCommentController::class, 'store'])
         ->middleware('throttle:30,1')
         ->name('api.plys.comments.store');
+    Route::patch('/plys/{ply}/reaction', [ContentReactionController::class, 'updatePly'])
+        ->middleware('throttle:120,1')
+        ->name('api.plys.reaction.update');
+    Route::patch('/ply-comments/{plyComment}/reaction', [ContentReactionController::class, 'updatePlyComment'])
+        ->middleware('throttle:120,1')
+        ->name('api.ply-comments.reaction.update');
 });
