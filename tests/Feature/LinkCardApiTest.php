@@ -467,6 +467,51 @@ class LinkCardApiTest extends TestCase
         ]);
     }
 
+    public function test_ply_lists_are_cursor_paginated_thirty_at_a_time_in_newest_first_order(): void
+    {
+        $user = User::factory()->create();
+        $card = LinkCard::query()->create([
+            'url_hash' => str_repeat('p', 64),
+            'url' => 'https://example.com/paginated-plys',
+            'domain' => 'example.com',
+            'description' => 'Paginated plys',
+        ]);
+
+        foreach (range(1, 31) as $number) {
+            Ply::query()->create([
+                'ply_id' => str_pad((string) $number, 22, 'p', STR_PAD_LEFT),
+                'link_card_id' => $card->id,
+                'user_id' => $user->id,
+                'body' => "ply {$number}",
+            ]);
+        }
+
+        foreach ([
+            route('api.feed.index') => 'items',
+            route('api.cards.plys.index', $card) => 'plys',
+        ] as $url => $itemKey) {
+            $firstPage = $this->getJson($url)
+                ->assertOk()
+                ->assertJsonCount(30, $itemKey)
+                ->assertJsonPath('has_more', true);
+
+            $bodyPath = $itemKey === 'items' ? 'ply.body' : 'body';
+            $firstPage
+                ->assertJsonPath("{$itemKey}.0.{$bodyPath}", 'ply 31')
+                ->assertJsonPath("{$itemKey}.29.{$bodyPath}", 'ply 2');
+
+            $cursor = $firstPage->json('next_cursor');
+            $this->assertIsString($cursor);
+
+            $this->getJson($url.'?'.http_build_query(['cursor' => $cursor]))
+                ->assertOk()
+                ->assertJsonCount(1, $itemKey)
+                ->assertJsonPath("{$itemKey}.0.{$bodyPath}", 'ply 1')
+                ->assertJsonPath('next_cursor', null)
+                ->assertJsonPath('has_more', false);
+        }
+    }
+
     public function test_ply_accepts_two_images_and_rejects_video_mixed_with_image(): void
     {
         Storage::fake('public');
@@ -736,6 +781,49 @@ class LinkCardApiTest extends TestCase
             ->assertJsonPath('comments.0.user.display_name', 'Comment User');
 
         $this->assertDatabaseCount('ply_comments', 1);
+    }
+
+    public function test_ply_comments_are_cursor_paginated_thirty_at_a_time_in_oldest_first_order(): void
+    {
+        $user = User::factory()->create();
+        $card = LinkCard::query()->create([
+            'url_hash' => str_repeat('q', 64),
+            'url' => 'https://example.com/paginated-comments',
+            'domain' => 'example.com',
+            'description' => 'Paginated comments',
+        ]);
+        $ply = Ply::query()->create([
+            'ply_id' => str_repeat('r', 22),
+            'link_card_id' => $card->id,
+            'user_id' => $user->id,
+            'body' => 'コメント対象',
+        ]);
+
+        foreach (range(1, 31) as $number) {
+            PlyComment::query()->create([
+                'comment_id' => str_pad((string) $number, 22, 'c', STR_PAD_LEFT),
+                'ply_id' => $ply->id,
+                'user_id' => $user->id,
+                'body' => "comment {$number}",
+            ]);
+        }
+
+        $firstPage = $this->getJson(route('api.plys.show', $ply))
+            ->assertOk()
+            ->assertJsonCount(30, 'comments')
+            ->assertJsonPath('comments.0.body', 'comment 1')
+            ->assertJsonPath('comments.29.body', 'comment 30')
+            ->assertJsonPath('has_more', true);
+
+        $cursor = $firstPage->json('next_cursor');
+        $this->assertIsString($cursor);
+
+        $this->getJson(route('api.plys.show', $ply).'?'.http_build_query(['cursor' => $cursor]))
+            ->assertOk()
+            ->assertJsonCount(1, 'comments')
+            ->assertJsonPath('comments.0.body', 'comment 31')
+            ->assertJsonPath('next_cursor', null)
+            ->assertJsonPath('has_more', false);
     }
 
     public function test_users_can_react_to_plys_and_comments_and_change_or_remove_their_reaction(): void

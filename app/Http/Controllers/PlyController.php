@@ -23,6 +23,8 @@ use Throwable;
 
 class PlyController extends Controller
 {
+    private const PAGE_SIZE = 30;
+
     public function __construct(private readonly PostRequestContextRecorder $contextRecorder) {}
 
     public function feed(Request $request): JsonResponse
@@ -46,18 +48,20 @@ class PlyController extends Controller
             ->withCount($this->reactionCountRelations())
             ->orderByDesc('created_at')
             ->orderByDesc('id')
-            ->get();
+            ->cursorPaginate(self::PAGE_SIZE);
 
-        $ratings = $this->ratingsFor($plys);
+        $ratings = $this->ratingsFor($plys->getCollection());
 
         return response()->json([
-            'items' => $plys->map(fn (Ply $ply): array => [
+            'items' => $plys->getCollection()->map(fn (Ply $ply): array => [
                 'card' => $this->cardResponse($ply->card),
                 'ply' => $this->plyResponse(
                     $ply,
                     (int) $ratings->get($this->ratingKey($ply->link_card_id, $ply->user_id))?->rating,
                 ),
             ])->values(),
+            'next_cursor' => $plys->nextCursor()?->encode(),
+            'has_more' => $plys->hasMorePages(),
         ]);
     }
 
@@ -82,12 +86,14 @@ class PlyController extends Controller
             ->withCount($this->reactionCountRelations())
             ->orderByDesc('created_at')
             ->orderByDesc('id')
-            ->get();
+            ->cursorPaginate(self::PAGE_SIZE);
+
+        $plyCollection = $plys->getCollection();
 
         $ratings = LinkCardRating::query()
             ->select(['user_id', 'rating'])
             ->where('link_card_id', $linkCard->id)
-            ->whereIn('user_id', $plys->pluck('user_id')->unique())
+            ->whereIn('user_id', $plyCollection->pluck('user_id')->unique())
             ->get()
             ->keyBy('user_id');
 
@@ -100,10 +106,12 @@ class PlyController extends Controller
 
         return response()->json([
             'rating' => $currentRating === null ? null : (int) $currentRating,
-            'plys' => $plys->map(fn (Ply $ply): array => $this->plyResponse(
+            'plys' => $plyCollection->map(fn (Ply $ply): array => $this->plyResponse(
                 $ply,
                 (int) $ratings->get($ply->user_id)?->rating,
             ))->values(),
+            'next_cursor' => $plys->nextCursor()?->encode(),
+            'has_more' => $plys->hasMorePages(),
         ]);
     }
 
@@ -146,12 +154,16 @@ class PlyController extends Controller
             ->withCount($this->reactionCountRelations())
             ->orderBy('created_at')
             ->orderBy('id')
-            ->get();
+            ->cursorPaginate(self::PAGE_SIZE);
 
         return response()->json([
             'card' => $this->cardResponse($ply->card),
             'ply' => $this->plyResponse($ply, (int) $rating),
-            'comments' => $comments->map(fn (PlyComment $comment): array => $this->commentResponse($comment))->values(),
+            'comments' => $comments->getCollection()
+                ->map(fn (PlyComment $comment): array => $this->commentResponse($comment))
+                ->values(),
+            'next_cursor' => $comments->nextCursor()?->encode(),
+            'has_more' => $comments->hasMorePages(),
         ]);
     }
 

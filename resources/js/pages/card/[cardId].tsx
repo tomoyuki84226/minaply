@@ -7,9 +7,10 @@ import type { DefaultLayoutContext } from '../../components/Layout/DefaultLayout
 import { cacheData, getCachedData } from '../../lib/dataCache';
 import { responseMessage } from '../../lib/response';
 import useAttachmentThumbnailPolling from '../../lib/useAttachmentThumbnailPolling';
-import type { LinkCard, Ply, ReactionSummary } from '../../types/link-card';
+import useInfiniteScroll from '../../lib/useInfiniteScroll';
+import type { CursorPage, LinkCard, Ply, ReactionSummary } from '../../types/link-card';
 
-type PlysResponse = { rating: number | null; plys: Ply[] };
+type PlysResponse = CursorPage & { rating: number | null; plys: Ply[] };
 
 export default function CardPage() {
     const { cardId = '' } = useParams();
@@ -22,21 +23,47 @@ export default function CardPage() {
         plys: shouldRestoreCache ? getCachedData<PlysResponse>(plysCacheKey) : undefined,
     }));
     const [card, setCard] = useState<LinkCard | null>(() => initialData.card ?? null);
-    const [plys, setPlys] = useState<Ply[]>(() => initialData.plys?.plys ?? []);
-    const [rating, setRating] = useState<number | null>(() => initialData.plys?.rating ?? null);
+    const [plyData, setPlyData] = useState<PlysResponse | null>(() => initialData.plys ?? null);
     const [isLoading, setIsLoading] = useState(() => initialData.card === undefined || initialData.plys === undefined);
+    const [isLoadingMore, setIsLoadingMore] = useState(false);
+    const plys = plyData?.plys ?? [];
+    const rating = plyData?.rating ?? null;
 
-    const loadPlys = useCallback(async (signal?: AbortSignal) => {
-        const response = await fetch(`/api/cards/${encodeURIComponent(cardId)}/plys`, {
+    const fetchPlys = useCallback(async (cursor?: string, signal?: AbortSignal) => {
+        const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
+        const response = await fetch(`/api/cards/${encodeURIComponent(cardId)}/plys${query}`, {
             headers: { Accept: 'application/json' },
             signal,
         });
         if (!response.ok) throw new Error(await responseMessage(response));
-        const data = await response.json() as PlysResponse;
-        setPlys(data.plys);
-        setRating(data.rating);
-        cacheData(`card-plys:${cardId}`, data);
+        return await response.json() as PlysResponse;
     }, [cardId]);
+
+    const loadPlys = useCallback(async (signal?: AbortSignal) => {
+        const loaded = await fetchPlys(undefined, signal);
+        setPlyData(loaded);
+        cacheData(plysCacheKey, loaded);
+    }, [fetchPlys, plysCacheKey]);
+
+    const refreshPlys = useCallback(async (signal?: AbortSignal) => {
+        const loaded = await fetchPlys(undefined, signal);
+        setPlyData((current) => {
+            if (current === null) {
+                cacheData(plysCacheKey, loaded);
+                return loaded;
+            }
+
+            const refreshedIds = new Set(loaded.plys.map((ply) => ply.id));
+            const updated = {
+                ...current,
+                rating: loaded.rating,
+                plys: [...loaded.plys, ...current.plys.filter((ply) => !refreshedIds.has(ply.id))],
+            };
+            cacheData(plysCacheKey, updated);
+
+            return updated;
+        });
+    }, [fetchPlys, plysCacheKey]);
 
     useEffect(() => {
         const controller = new AbortController();
@@ -45,8 +72,7 @@ export default function CardPage() {
             const storedPlys = shouldRestoreCache ? getCachedData<PlysResponse>(plysCacheKey) : undefined;
 
             setCard(storedCard ?? null);
-            setPlys(storedPlys?.plys ?? []);
-            setRating(storedPlys?.rating ?? null);
+            setPlyData(storedPlys ?? null);
 
             if (storedCard !== undefined && storedPlys !== undefined) {
                 setIsLoading(false);
@@ -84,15 +110,49 @@ export default function CardPage() {
 
     useAttachmentThumbnailPolling(
         plys.flatMap((ply) => ply.attachments),
-        loadPlys,
+        refreshPlys,
     );
 
-    const updatePlyReaction = (plyId: string, reactions: ReactionSummary) => {
-        setPlys((currentPlys) => {
-            const updatedPlys = currentPlys.map((ply) => ply.id === plyId ? { ...ply, reactions } : ply);
-            cacheData(plysCacheKey, { rating, plys: updatedPlys });
+    const loadMore = useCallback(async () => {
+        if (plyData === null || !plyData.has_more || plyData.next_cursor === null || isLoadingMore) return;
 
-            return updatedPlys;
+        setIsLoadingMore(true);
+        try {
+            const loaded = await fetchPlys(plyData.next_cursor);
+            setPlyData((current) => {
+                if (current === null) return loaded;
+
+                const existingIds = new Set(current.plys.map((ply) => ply.id));
+                const updated = {
+                    ...loaded,
+                    rating: current.rating,
+                    plys: [...current.plys, ...loaded.plys.filter((ply) => !existingIds.has(ply.id))],
+                };
+                cacheData(plysCacheKey, updated);
+
+                return updated;
+            });
+        } catch (error: unknown) {
+            alert(error instanceof Error ? error.message : '続きを読み込めませんでした。');
+        } finally {
+            setIsLoadingMore(false);
+        }
+    }, [fetchPlys, isLoadingMore, plyData, plysCacheKey]);
+
+    const requestMore = useCallback(() => void loadMore(), [loadMore]);
+    const sentinelRef = useInfiniteScroll(requestMore, plyData?.has_more === true && !isLoadingMore);
+
+    const updatePlyReaction = (plyId: string, reactions: ReactionSummary) => {
+        setPlyData((current) => {
+            if (current === null) return null;
+
+            const updated = {
+                ...current,
+                plys: current.plys.map((ply) => ply.id === plyId ? { ...ply, reactions } : ply),
+            };
+            cacheData(plysCacheKey, updated);
+
+            return updated;
         });
     };
 
@@ -122,6 +182,11 @@ export default function CardPage() {
                             onReactionChanged={(reactions) => updatePlyReaction(ply.id, reactions)}
                         />
                     ))}
+                {plyData?.has_more && (
+                    <p ref={sentinelRef} className="pagination-status" aria-live="polite">
+                        {isLoadingMore ? '続きを読み込んでいます…' : ''}
+                    </p>
+                )}
             </section>
         </main>
     );

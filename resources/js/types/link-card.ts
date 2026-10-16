@@ -60,3 +60,8 @@ export type FeedItem = {
     card: LinkCard;
     ply: Ply;
 };
+
+export type CursorPage = {
+    next_cursor: string | null;
+    has_more: boolean;
+};

@@ -8,9 +8,10 @@ import type { DefaultLayoutContext } from '../../components/Layout/DefaultLayout
 import { cacheData, getCachedData } from '../../lib/dataCache';
 import { responseMessage } from '../../lib/response';
 import useAttachmentThumbnailPolling from '../../lib/useAttachmentThumbnailPolling';
-import type { LinkCard, Ply, PlyComment, ReactionSummary } from '../../types/link-card';
+import useInfiniteScroll from '../../lib/useInfiniteScroll';
+import type { CursorPage, LinkCard, Ply, PlyComment, ReactionSummary } from '../../types/link-card';
 
-type PlyResponse = { card: LinkCard; ply: Ply; comments: PlyComment[] };
+type PlyResponse = CursorPage & { card: LinkCard; ply: Ply; comments: PlyComment[] };
 
 export default function PlyPage() {
     const { plyId = '' } = useParams();
@@ -21,17 +22,44 @@ export default function PlyPage() {
         shouldRestoreCache ? getCachedData<PlyResponse>(cacheKey) ?? null : null
     ));
     const [isLoading, setIsLoading] = useState(data === null);
+    const [isLoadingMore, setIsLoadingMore] = useState(false);
 
-    const loadPly = useCallback(async (signal?: AbortSignal) => {
-        const response = await fetch(`/api/plys/${encodeURIComponent(plyId)}`, {
+    const fetchPly = useCallback(async (cursor?: string, signal?: AbortSignal) => {
+        const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
+        const response = await fetch(`/api/plys/${encodeURIComponent(plyId)}${query}`, {
             headers: { Accept: 'application/json' },
             signal,
         });
         if (!response.ok) throw new Error(await responseMessage(response));
-        const loaded = await response.json() as PlyResponse;
-        setData(loaded);
-        cacheData(`ply:${plyId}`, loaded);
+        return await response.json() as PlyResponse;
     }, [plyId]);
+
+    const loadPly = useCallback(async (signal?: AbortSignal) => {
+        const loaded = await fetchPly(undefined, signal);
+        setData(loaded);
+        cacheData(cacheKey, loaded);
+    }, [cacheKey, fetchPly]);
+
+    const refreshPly = useCallback(async (signal?: AbortSignal) => {
+        const loaded = await fetchPly(undefined, signal);
+        setData((current) => {
+            if (current === null) {
+                cacheData(cacheKey, loaded);
+                return loaded;
+            }
+
+            const refreshedIds = new Set(loaded.comments.map((comment) => comment.id));
+            const updated = {
+                ...current,
+                card: loaded.card,
+                ply: loaded.ply,
+                comments: [...loaded.comments, ...current.comments.filter((comment) => !refreshedIds.has(comment.id))],
+            };
+            cacheData(cacheKey, updated);
+
+            return updated;
+        });
+    }, [cacheKey, fetchPly]);
 
     useEffect(() => {
         if (shouldRestoreCache && getCachedData<PlyResponse>(cacheKey) !== undefined) return;
@@ -55,8 +83,38 @@ export default function PlyPage() {
         data === null
             ? []
             : [data.ply, ...data.comments].flatMap((item) => item.attachments),
-        loadPly,
+        refreshPly,
     );
+
+    const loadMore = useCallback(async () => {
+        if (data === null || !data.has_more || data.next_cursor === null || isLoadingMore) return;
+
+        setIsLoadingMore(true);
+        try {
+            const loaded = await fetchPly(data.next_cursor);
+            setData((current) => {
+                if (current === null) return loaded;
+
+                const existingIds = new Set(current.comments.map((comment) => comment.id));
+                const updated = {
+                    ...current,
+                    next_cursor: loaded.next_cursor,
+                    has_more: loaded.has_more,
+                    comments: [...current.comments, ...loaded.comments.filter((comment) => !existingIds.has(comment.id))],
+                };
+                cacheData(cacheKey, updated);
+
+                return updated;
+            });
+        } catch (error: unknown) {
+            alert(error instanceof Error ? error.message : 'コメントの続きを読み込めませんでした。');
+        } finally {
+            setIsLoadingMore(false);
+        }
+    }, [cacheKey, data, fetchPly, isLoadingMore]);
+
+    const requestMore = useCallback(() => void loadMore(), [loadMore]);
+    const sentinelRef = useInfiniteScroll(requestMore, data?.has_more === true && !isLoadingMore);
 
     const updatePlyReaction = (reactions: ReactionSummary) => {
         setData((currentData) => {
@@ -115,6 +173,11 @@ export default function PlyPage() {
                             onReactionChanged={(reactions) => updateCommentReaction(comment.id, reactions)}
                         />
                     ))}
+                {data.has_more && (
+                    <p ref={sentinelRef} className="pagination-status" aria-live="polite">
+                        {isLoadingMore ? 'コメントの続きを読み込んでいます…' : ''}
+                    </p>
+                )}
             </section>
         </main>
     );
