@@ -107,6 +107,10 @@
         }
     }
 
+    > .media-attachments + .meta {
+        margin-top: 0.75rem;
+    }
+
     > .detail-link {
         position: absolute;
         inset: 0;

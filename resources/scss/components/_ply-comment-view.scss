@@ -79,4 +79,8 @@
             font-size: 0.875rem;
         }
     }
+
+    > .media-attachments + .meta {
+        margin-top: 0.75rem;
+    }
 }

@@ -1,21 +1,21 @@
 .media-attachments {
     position: relative;
     z-index: 2;
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
-    gap: 0.75rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.5rem;
 
     > .thumbnail,
     > .selectable-attachment {
         position: relative;
-        display: grid;
-        place-items: center;
+        display: block;
+        width: fit-content;
+        max-width: 100%;
         overflow: hidden;
-        min-height: 8rem;
         padding: 0;
-        border: 1px solid var(--color-border);
+        border: 0;
         border-radius: 0.5rem;
-        background: black;
 
         > input {
             position: absolute;
@@ -31,9 +31,10 @@
         }
 
         > img {
-            width: 100%;
-            max-height: 24rem;
-            object-fit: contain;
+            display: block;
+            width: auto;
+            max-width: 100%;
+            max-height: 16rem;
         }
 
         > .media-type {
@@ -57,12 +58,12 @@
 }
 
 .modal > .media-viewer > .body {
-    display: grid;
-    place-items: center;
-
     > img,
     > video {
-        max-width: 100%;
+        display: block;
+        width: 100%;
         max-height: calc(90dvh - 6rem);
+        object-fit: contain;
+        background: black;
     }
 }
