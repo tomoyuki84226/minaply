@@ -1,8 +1,42 @@
 .ply-comment-view {
+    position: relative;
     padding: 1rem;
     border: 1px solid var(--color-border);
     border-radius: var(--radius-box);
     background: var(--color-board);
+
+    &.deleted {
+        background: var(--color-board-close);
+
+        > details > summary {
+            cursor: pointer;
+        }
+    }
+
+    > .content-menu {
+        position: absolute;
+        z-index: 3;
+        top: 0.75rem;
+        right: 0.75rem;
+
+        > .popup {
+            position: absolute;
+            right: 0;
+            display: grid;
+            gap: 0.5rem;
+            min-width: 11rem;
+            padding: 0.5rem;
+            border: 1px solid var(--color-border);
+            border-radius: 0.5rem;
+            background: var(--color-board-close);
+        }
+    }
+
+    > .attachment-delete-actions {
+        display: flex;
+        gap: 0.5rem;
+        margin-top: 0.75rem;
+    }
 
     > header {
         display: flex;

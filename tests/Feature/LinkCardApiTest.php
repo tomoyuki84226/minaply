@@ -926,6 +926,96 @@ class LinkCardApiTest extends TestCase
         $this->assertNull($comment->fresh()->post_request_context_id);
     }
 
+    public function test_owner_and_moderator_can_soft_delete_plys_and_comments_while_other_users_cannot(): void
+    {
+        $owner = User::factory()->create();
+        $other = User::factory()->create();
+        $moderator = User::factory()->create();
+        $moderator->moderatorMembership()->create();
+        $card = LinkCard::query()->create([
+            'url_hash' => str_repeat('d', 64),
+            'url' => 'https://example.com/delete-content',
+            'domain' => 'example.com',
+            'description' => 'Delete content',
+        ]);
+        $plyId = $this->actingAs($owner)->postJson(route('api.cards.plys.store', $card), [
+            'body' => '削除対象ply',
+            'rating' => 4,
+        ])->assertCreated()->json('id');
+        $commentId = $this->actingAs($owner)->postJson(route('api.plys.comments.store', $plyId), [
+            'body' => '削除対象コメント',
+        ])->assertCreated()->json('id');
+
+        $this->actingAs($other)->deleteJson(route('api.ply-comments.destroy', $commentId))->assertForbidden();
+        $this->actingAs($moderator)->deleteJson(route('api.ply-comments.destroy', $commentId))->assertNoContent();
+        $this->assertSoftDeleted('ply_comments', [
+            'comment_id' => $commentId,
+            'deleted_by_user_id' => $moderator->id,
+            'deletion_reason' => 'moderator',
+        ]);
+        $this->actingAs($owner)->deleteJson(route('api.plys.destroy', $plyId))->assertNoContent();
+        $this->assertSoftDeleted('plys', [
+            'ply_id' => $plyId,
+            'deleted_by_user_id' => $owner->id,
+            'deletion_reason' => 'author',
+        ]);
+        $this->assertDatabaseHas('link_card_ratings', ['user_id' => $owner->id, 'link_card_id' => $card->id, 'rating' => 4]);
+        $this->assertDatabaseHas('ply_comments', ['comment_id' => $commentId]);
+
+        $this->app['auth']->forgetGuards();
+        $this->getJson(route('api.plys.show', $plyId))->assertNotFound();
+        $this->actingAs($moderator)->getJson(route('api.plys.show', $plyId))
+            ->assertOk()
+            ->assertJsonPath('ply.deleted', true)
+            ->assertJsonPath('ply.body', '削除対象ply')
+            ->assertJsonPath('ply.attachments', [])
+            ->assertJsonPath('comments.0.deleted', true)
+            ->assertJsonPath('comments.0.body', '削除対象コメント');
+    }
+
+    public function test_selected_attachments_are_soft_deleted_archived_and_removed_from_public_storage(): void
+    {
+        Storage::fake('public');
+        Storage::fake('local');
+        $owner = User::factory()->create();
+        $card = LinkCard::query()->create([
+            'url_hash' => str_repeat('e', 64),
+            'url' => 'https://example.com/delete-attachment',
+            'domain' => 'example.com',
+            'description' => 'Delete attachment',
+        ]);
+        $ply = Ply::query()->create([
+            'ply_id' => str_repeat('a', 22),
+            'link_card_id' => $card->id,
+            'user_id' => $owner->id,
+            'body' => '添付削除',
+        ]);
+        Storage::disk('public')->put('original.webp', 'original');
+        Storage::disk('public')->put('thumbnail.webp', 'thumbnail');
+        $attachment = PlyAttachment::query()->create([
+            'attachment_id' => str_repeat('b', 22),
+            'ply_id' => $ply->id,
+            'media_type' => 'image',
+            'path' => 'original.webp',
+            'thumbnail_path' => 'thumbnail.webp',
+            'mime_type' => 'image/webp',
+            'size' => 8,
+            'thumbnail_size' => 9,
+            'status' => 'ready',
+        ]);
+
+        $this->actingAs($owner)->deleteJson(route('api.plys.attachments.destroy', $ply), [
+            'attachment_ids' => [$attachment->attachment_id],
+        ])->assertOk()->assertExactJson(['deleted_attachment_ids' => [$attachment->attachment_id]]);
+
+        $attachment = PlyAttachment::query()->withTrashed()->findOrFail($attachment->id);
+        $this->assertNotNull($attachment->deleted_at);
+        $this->assertSame('local', $attachment->archive_disk);
+        Storage::disk('local')->assertExists($attachment->archive_path);
+        Storage::disk('public')->assertMissing('original.webp');
+        Storage::disk('public')->assertMissing('thumbnail.webp');
+    }
+
     public function test_guest_cannot_register_card_or_post_ply(): void
     {
         $card = LinkCard::query()->create([

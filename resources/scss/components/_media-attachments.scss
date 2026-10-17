@@ -5,7 +5,8 @@
     grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
     gap: 0.75rem;
 
-    > .thumbnail {
+    > .thumbnail,
+    > .selectable-attachment {
         position: relative;
         display: grid;
         place-items: center;
@@ -15,6 +16,13 @@
         border: 1px solid var(--color-border);
         border-radius: 0.5rem;
         background: black;
+
+        > input {
+            position: absolute;
+            z-index: 1;
+            top: 0.5rem;
+            right: 0.5rem;
+        }
 
         &:hover,
         &:focus-visible {

@@ -8,11 +8,16 @@ use App\Models\Ply;
 use App\Models\PlyComment;
 use App\Models\PlyCommentAttachment;
 use App\Models\User;
+use App\Services\DeletedAttachmentStorage;
 use App\Services\PostRequestContextRecorder;
 use App\Support\IdGenerator;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
 class PlyCommentController extends Controller
@@ -68,5 +73,75 @@ class PlyCommentController extends Controller
         }
 
         return response()->json(['id' => $comment->comment_id], 201);
+    }
+
+    public function destroy(
+        Request $request,
+        PlyComment $plyComment,
+        DeletedAttachmentStorage $deletedAttachmentStorage,
+    ): Response {
+        $attachmentIds = db_transaction(function (string $connection) use ($request, $plyComment): array {
+            $comment = PlyComment::on($connection)
+                ->whereKey($plyComment->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+            $isOwner = (int) $comment->user_id === (int) $request->user()->getKey();
+            abort_unless($isOwner || Gate::allows('moderate'), 403);
+            $attachments = PlyCommentAttachment::on($connection)
+                ->select(['id'])
+                ->where('ply_comment_id', $comment->getKey())
+                ->lockForUpdate()
+                ->get();
+            PlyCommentAttachment::on($connection)->whereKey($attachments->modelKeys())->delete();
+            $comment->forceFill([
+                'deleted_by_user_id' => $request->user()->getKey(),
+                'deletion_reason' => $isOwner ? 'author' : 'moderator',
+            ])->save();
+            $comment->delete();
+
+            return $attachments->modelKeys();
+        });
+
+        foreach ($attachmentIds as $attachmentId) {
+            $deletedAttachmentStorage->archive('comment', (int) $attachmentId);
+        }
+
+        return response()->noContent();
+    }
+
+    public function destroyAttachments(
+        Request $request,
+        PlyComment $plyComment,
+        DeletedAttachmentStorage $deletedAttachmentStorage,
+    ): JsonResponse {
+        $validated = $request->validate([
+            'attachment_ids' => ['required', 'array', 'min:1', 'max:2'],
+            'attachment_ids.*' => ['required', 'string', 'distinct'],
+        ]);
+        $attachmentIds = db_transaction(function (string $connection) use ($request, $plyComment, $validated): array {
+            $comment = PlyComment::on($connection)
+                ->whereKey($plyComment->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+            abort_unless((int) $comment->user_id === (int) $request->user()->getKey() || Gate::allows('moderate'), 403);
+            $attachments = PlyCommentAttachment::on($connection)
+                ->select(['id', 'attachment_id'])
+                ->where('ply_comment_id', $comment->getKey())
+                ->whereIn('attachment_id', $validated['attachment_ids'])
+                ->lockForUpdate()
+                ->get();
+            if ($attachments->count() !== count($validated['attachment_ids'])) {
+                throw ValidationException::withMessages(['attachment_ids' => '選択した添付ファイルを削除できません。']);
+            }
+            PlyCommentAttachment::on($connection)->whereKey($attachments->modelKeys())->delete();
+
+            return $attachments->modelKeys();
+        });
+
+        foreach ($attachmentIds as $attachmentId) {
+            $deletedAttachmentStorage->archive('comment', (int) $attachmentId);
+        }
+
+        return response()->json(['deleted_attachment_ids' => $validated['attachment_ids']]);
     }
 }

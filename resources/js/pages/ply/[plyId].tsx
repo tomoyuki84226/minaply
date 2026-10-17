@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigationType, useOutletContext, useParams } from 'react-router-dom';
+import { useNavigate, useNavigationType, useOutletContext, useParams } from 'react-router-dom';
 import LinkCardView from '../../components/LinkCardView';
 import PlyCommentForm from '../../components/PlyCommentForm';
 import PlyCommentView from '../../components/PlyCommentView';
 import PlyView from '../../components/PlyView';
 import type { DefaultLayoutContext } from '../../components/Layout/DefaultLayout';
-import { cacheData, getCachedData } from '../../lib/dataCache';
+import { cacheData, deleteCachedData, getCachedData } from '../../lib/dataCache';
 import { responseMessage } from '../../lib/response';
 import useAttachmentThumbnailPolling from '../../lib/useAttachmentThumbnailPolling';
 import useInfiniteScroll from '../../lib/useInfiniteScroll';
@@ -16,6 +16,7 @@ type PlyResponse = CursorPage & { card: LinkCard; ply: Ply; comments: PlyComment
 export default function PlyPage() {
     const { plyId = '' } = useParams();
     const { currentUser } = useOutletContext<DefaultLayoutContext>();
+    const navigate = useNavigate();
     const shouldRestoreCache = useNavigationType() === 'POP';
     const cacheKey = `ply:${plyId}`;
     const [data, setData] = useState<PlyResponse | null>(() => (
@@ -143,6 +144,46 @@ export default function PlyPage() {
         });
     };
 
+    const updatePlyAttachments = (attachmentIds: string[]) => {
+        const removed = new Set(attachmentIds);
+        setData((current) => {
+            if (current === null) return null;
+            const updated = { ...current, ply: { ...current.ply, attachments: current.ply.attachments.filter((attachment) => !removed.has(attachment.id)) } };
+            cacheData(cacheKey, updated);
+            return updated;
+        });
+    };
+
+    const deletePly = () => {
+        deleteCachedData('feed');
+        if (data) deleteCachedData(`card-plys:${data.card.id}`);
+        if (currentUser?.is_moderator) {
+            setData((current) => {
+                if (current === null) return null;
+                const updated = { ...current, ply: { ...current.ply, deleted: true, is_owner: false, attachments: [], reactions: { good: 0, bad: 0, current: null } } };
+                cacheData(cacheKey, updated);
+                return updated;
+            });
+            return;
+        }
+        deleteCachedData(cacheKey);
+        if (data) navigate(`/card/${encodeURIComponent(data.card.id)}`, { replace: true });
+    };
+
+    const updateComment = (commentId: string, update: (comment: PlyComment) => PlyComment | null) => {
+        setData((current) => {
+            if (current === null) return null;
+            const comments = current.comments.flatMap((comment) => {
+                if (comment.id !== commentId) return [comment];
+                const updatedComment = update(comment);
+                return updatedComment === null ? [] : [updatedComment];
+            });
+            const updated = { ...current, comments };
+            cacheData(cacheKey, updated);
+            return updated;
+        });
+    };
+
     if (isLoading) return <main className="ply-page"><p>plyを読み込んでいます…</p></main>;
     if (!data) return <main className="ply-page"><p>plyが見つかりませんでした。</p></main>;
 
@@ -153,9 +194,12 @@ export default function PlyPage() {
             <PlyView
                 ply={data.ply}
                 canReact={currentUser !== null}
+                canModerate={currentUser?.is_moderator === true}
                 onReactionChanged={updatePlyReaction}
+                onDeleted={deletePly}
+                onAttachmentsDeleted={updatePlyAttachments}
             />
-            {currentUser ? (
+            {currentUser && !data.ply.deleted ? (
                 <section className="comment-entry" aria-labelledby="comment-entry-title">
                     <h2 id="comment-entry-title">コメントを投稿</h2>
                     <PlyCommentForm plyId={data.ply.id} onPosted={loadPly} />
@@ -170,7 +214,15 @@ export default function PlyPage() {
                             key={comment.id}
                             comment={comment}
                             canReact={currentUser !== null}
+                            canModerate={currentUser?.is_moderator === true}
                             onReactionChanged={(reactions) => updateCommentReaction(comment.id, reactions)}
+                            onDeleted={() => updateComment(comment.id, (current) => currentUser?.is_moderator
+                                ? { ...current, deleted: true, is_owner: false, attachments: [], reactions: { good: 0, bad: 0, current: null } }
+                                : null)}
+                            onAttachmentsDeleted={(ids) => updateComment(comment.id, (current) => {
+                                const removed = new Set(ids);
+                                return { ...current, attachments: current.attachments.filter((attachment) => !removed.has(attachment.id)) };
+                            })}
                         />
                     ))}
                 {data.has_more && (

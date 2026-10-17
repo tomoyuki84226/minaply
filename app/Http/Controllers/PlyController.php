@@ -11,14 +11,18 @@ use App\Models\PlyAttachment;
 use App\Models\PlyComment;
 use App\Models\PlyCommentAttachment;
 use App\Models\User;
+use App\Services\DeletedAttachmentStorage;
 use App\Services\PostRequestContextRecorder;
 use App\Support\IdGenerator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
 class PlyController extends Controller
@@ -42,13 +46,18 @@ class PlyController extends Controller
                 ->where('user_id', $currentUser->id);
         }
 
-        $plys = Ply::query()
-            ->select(['id', 'ply_id', 'link_card_id', 'user_id', 'body', 'created_at'])
+        $plyQuery = Ply::query()
+            ->select(['id', 'ply_id', 'link_card_id', 'user_id', 'body', 'created_at', 'deleted_at'])
             ->with($relations)
             ->withCount($this->reactionCountRelations())
             ->orderByDesc('created_at')
-            ->orderByDesc('id')
-            ->cursorPaginate(self::PAGE_SIZE);
+            ->orderByDesc('id');
+
+        if (Gate::allows('moderate')) {
+            $plyQuery->withTrashed();
+        }
+
+        $plys = $plyQuery->cursorPaginate(self::PAGE_SIZE);
 
         $ratings = $this->ratingsFor($plys->getCollection());
 
@@ -58,6 +67,7 @@ class PlyController extends Controller
                 'ply' => $this->plyResponse(
                     $ply,
                     (int) $ratings->get($this->ratingKey($ply->link_card_id, $ply->user_id))?->rating,
+                    $currentUser?->id,
                 ),
             ])->values(),
             'next_cursor' => $plys->nextCursor()?->encode(),
@@ -79,14 +89,19 @@ class PlyController extends Controller
                 ->where('user_id', $currentUser->id);
         }
 
-        $plys = Ply::query()
-            ->select(['id', 'ply_id', 'link_card_id', 'user_id', 'body', 'created_at'])
+        $plyQuery = Ply::query()
+            ->select(['id', 'ply_id', 'link_card_id', 'user_id', 'body', 'created_at', 'deleted_at'])
             ->where('link_card_id', $linkCard->id)
             ->with($relations)
             ->withCount($this->reactionCountRelations())
             ->orderByDesc('created_at')
-            ->orderByDesc('id')
-            ->cursorPaginate(self::PAGE_SIZE);
+            ->orderByDesc('id');
+
+        if (Gate::allows('moderate')) {
+            $plyQuery->withTrashed();
+        }
+
+        $plys = $plyQuery->cursorPaginate(self::PAGE_SIZE);
 
         $plyCollection = $plys->getCollection();
 
@@ -109,6 +124,7 @@ class PlyController extends Controller
             'plys' => $plyCollection->map(fn (Ply $ply): array => $this->plyResponse(
                 $ply,
                 (int) $ratings->get($ply->user_id)?->rating,
+                $currentUser?->id,
             ))->values(),
             'next_cursor' => $plys->nextCursor()?->encode(),
             'has_more' => $plys->hasMorePages(),
@@ -119,6 +135,7 @@ class PlyController extends Controller
     {
         /** @var User|null $currentUser */
         $currentUser = $request->user();
+        abort_if($ply->trashed() && ! Gate::allows('moderate'), 404);
         $plyRelations = [
             'card:id,url_hash,url,domain,title,description,image_path,created_at',
             'user:id,user_id,display_name,avatar_url',
@@ -147,20 +164,25 @@ class PlyController extends Controller
                 ->where('user_id', $currentUser->id);
         }
 
-        $comments = PlyComment::query()
-            ->select(['id', 'comment_id', 'ply_id', 'user_id', 'body', 'created_at'])
+        $commentQuery = PlyComment::query()
+            ->select(['id', 'comment_id', 'ply_id', 'user_id', 'body', 'created_at', 'deleted_at'])
             ->where('ply_id', $ply->id)
             ->with($commentRelations)
             ->withCount($this->reactionCountRelations())
             ->orderBy('created_at')
-            ->orderBy('id')
-            ->cursorPaginate(self::PAGE_SIZE);
+            ->orderBy('id');
+
+        if (Gate::allows('moderate')) {
+            $commentQuery->withTrashed();
+        }
+
+        $comments = $commentQuery->cursorPaginate(self::PAGE_SIZE);
 
         return response()->json([
             'card' => $this->cardResponse($ply->card),
-            'ply' => $this->plyResponse($ply, (int) $rating),
+            'ply' => $this->plyResponse($ply, (int) $rating, $currentUser?->id),
             'comments' => $comments->getCollection()
-                ->map(fn (PlyComment $comment): array => $this->commentResponse($comment))
+                ->map(fn (PlyComment $comment): array => $this->commentResponse($comment, $currentUser?->id))
                 ->values(),
             'next_cursor' => $comments->nextCursor()?->encode(),
             'has_more' => $comments->hasMorePages(),
@@ -227,6 +249,60 @@ class PlyController extends Controller
         return response()->json(['id' => $ply->ply_id], 201);
     }
 
+    public function destroy(Request $request, Ply $ply, DeletedAttachmentStorage $deletedAttachmentStorage): Response
+    {
+        $attachmentIds = db_transaction(function (string $connection) use ($request, $ply): array {
+            $lockedPly = Ply::on($connection)->whereKey($ply->getKey())->lockForUpdate()->firstOrFail();
+            $isOwner = (int) $lockedPly->user_id === (int) $request->user()->getKey();
+            abort_unless($isOwner || Gate::allows('moderate'), 403);
+            $attachments = PlyAttachment::on($connection)
+                ->select(['id'])->where('ply_id', $lockedPly->getKey())->lockForUpdate()->get();
+            PlyAttachment::on($connection)->whereKey($attachments->modelKeys())->delete();
+            $lockedPly->forceFill([
+                'deleted_by_user_id' => $request->user()->getKey(),
+                'deletion_reason' => $isOwner ? 'author' : 'moderator',
+            ])->save();
+            $lockedPly->delete();
+
+            return $attachments->modelKeys();
+        });
+
+        foreach ($attachmentIds as $attachmentId) {
+            $deletedAttachmentStorage->archive('ply', (int) $attachmentId);
+        }
+
+        return response()->noContent();
+    }
+
+    public function destroyAttachments(Request $request, Ply $ply, DeletedAttachmentStorage $deletedAttachmentStorage): JsonResponse
+    {
+        $validated = $request->validate([
+            'attachment_ids' => ['required', 'array', 'min:1', 'max:2'],
+            'attachment_ids.*' => ['required', 'string', 'distinct'],
+        ]);
+        $attachmentIds = db_transaction(function (string $connection) use ($request, $ply, $validated): array {
+            $lockedPly = Ply::on($connection)->whereKey($ply->getKey())->lockForUpdate()->firstOrFail();
+            abort_unless((int) $lockedPly->user_id === (int) $request->user()->getKey() || Gate::allows('moderate'), 403);
+            $attachments = PlyAttachment::on($connection)
+                ->select(['id', 'attachment_id'])
+                ->where('ply_id', $lockedPly->getKey())
+                ->whereIn('attachment_id', $validated['attachment_ids'])
+                ->lockForUpdate()->get();
+            if ($attachments->count() !== count($validated['attachment_ids'])) {
+                throw ValidationException::withMessages(['attachment_ids' => '選択した添付ファイルを削除できません。']);
+            }
+            PlyAttachment::on($connection)->whereKey($attachments->modelKeys())->delete();
+
+            return $attachments->modelKeys();
+        });
+
+        foreach ($attachmentIds as $attachmentId) {
+            $deletedAttachmentStorage->archive('ply', (int) $attachmentId);
+        }
+
+        return response()->json(['deleted_attachment_ids' => $validated['attachment_ids']]);
+    }
+
     /** @param Collection<int, Ply> $plys */
     private function ratingsFor($plys): Collection
     {
@@ -258,37 +334,45 @@ class PlyController extends Controller
     }
 
     /** @return array<string, mixed> */
-    private function plyResponse(Ply $ply, int $rating): array
+    private function plyResponse(Ply $ply, int $rating, ?int $currentUserId): array
     {
+        $deleted = $ply->trashed();
+
         return [
             'id' => $ply->ply_id,
             'body' => $ply->body,
             'rating' => $rating,
-            'reactions' => $this->reactionResponse($ply),
+            'reactions' => $deleted ? ['good' => 0, 'bad' => 0, 'current' => null] : $this->reactionResponse($ply),
             'created_at' => $ply->created_at,
+            'deleted' => $deleted,
+            'is_owner' => ! $deleted && $currentUserId !== null && (int) $ply->user_id === $currentUserId,
             'user' => [
                 'user_id' => $ply->user->user_id,
                 'display_name' => $ply->user->display_name,
                 'avatar_url' => $ply->user->avatar_url,
             ],
-            'attachments' => $ply->attachments->map(fn (PlyAttachment $attachment): array => $this->attachmentResponse($attachment))->values(),
+            'attachments' => $deleted ? [] : $ply->attachments->map(fn (PlyAttachment $attachment): array => $this->attachmentResponse($attachment))->values(),
         ];
     }
 
     /** @return array<string, mixed> */
-    private function commentResponse(PlyComment $comment): array
+    private function commentResponse(PlyComment $comment, ?int $currentUserId): array
     {
+        $deleted = $comment->trashed();
+
         return [
             'id' => $comment->comment_id,
             'body' => $comment->body,
-            'reactions' => $this->reactionResponse($comment),
+            'reactions' => $deleted ? ['good' => 0, 'bad' => 0, 'current' => null] : $this->reactionResponse($comment),
             'created_at' => $comment->created_at,
+            'deleted' => $deleted,
+            'is_owner' => ! $deleted && $currentUserId !== null && (int) $comment->user_id === $currentUserId,
             'user' => [
                 'user_id' => $comment->user->user_id,
                 'display_name' => $comment->user->display_name,
                 'avatar_url' => $comment->user->avatar_url,
             ],
-            'attachments' => $comment->attachments->map(
+            'attachments' => $deleted ? [] : $comment->attachments->map(
                 fn (PlyCommentAttachment $attachment): array => $this->attachmentResponse($attachment),
             )->values(),
         ];

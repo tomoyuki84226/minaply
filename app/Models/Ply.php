@@ -5,14 +5,19 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Ply extends Model
 {
+    use SoftDeletes;
+
     public const UPDATED_AT = null;
 
     protected $table = 'plys';
 
     protected $fillable = ['ply_id', 'link_card_id', 'user_id', 'post_request_context_id', 'body'];
+
+    protected $casts = ['deleted_at' => 'immutable_datetime'];
 
     public function getRouteKeyName(): string
     {

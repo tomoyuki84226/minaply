@@ -116,6 +116,30 @@ export default function HomePage() {
         });
     };
 
+    const updateDeletedPly = (plyId: string) => {
+        setFeed((current) => {
+            const updated = {
+                ...current,
+                items: currentUser?.is_moderator
+                    ? current.items.map((item) => item.ply.id === plyId
+                        ? { ...item, ply: { ...item.ply, deleted: true, is_owner: false, attachments: [], reactions: { good: 0, bad: 0, current: null } } }
+                        : item)
+                    : current.items.filter((item) => item.ply.id !== plyId),
+            };
+            cacheData(feedCacheKey, updated);
+            return updated;
+        });
+    };
+
+    const removePlyAttachments = (plyId: string, attachmentIds: string[]) => {
+        setFeed((current) => {
+            const removed = new Set(attachmentIds);
+            const updated = { ...current, items: current.items.map((item) => item.ply.id === plyId ? { ...item, ply: { ...item.ply, attachments: item.ply.attachments.filter((attachment) => !removed.has(attachment.id)) } } : item) };
+            cacheData(feedCacheKey, updated);
+            return updated;
+        });
+    };
+
     const registerCard = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         setUrlError('');
@@ -166,7 +190,10 @@ export default function HomePage() {
                                     ply={item.ply}
                                     to={`/ply/${encodeURIComponent(item.ply.id)}`}
                                     canReact={currentUser !== null}
+                                    canModerate={currentUser?.is_moderator === true}
                                     onReactionChanged={(reactions) => updatePlyReaction(item.ply.id, reactions)}
+                                    onDeleted={() => updateDeletedPly(item.ply.id)}
+                                    onAttachmentsDeleted={(ids) => removePlyAttachments(item.ply.id, ids)}
                                 />
                             </article>
                         ))}

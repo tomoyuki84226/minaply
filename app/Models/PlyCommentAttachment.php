@@ -4,9 +4,12 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class PlyCommentAttachment extends Model
 {
+    use SoftDeletes;
+
     public const UPDATED_AT = null;
 
     protected $fillable = [
@@ -22,6 +25,8 @@ class PlyCommentAttachment extends Model
         'height',
         'duration_ms',
         'status',
+        'archive_disk',
+        'archive_path',
     ];
 
     protected $casts = [
@@ -30,6 +35,7 @@ class PlyCommentAttachment extends Model
         'width' => 'integer',
         'height' => 'integer',
         'duration_ms' => 'integer',
+        'deleted_at' => 'immutable_datetime',
     ];
 
     /** @return BelongsTo<PlyComment, $this> */

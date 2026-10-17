@@ -35,6 +35,8 @@ export type Ply = {
     rating: number;
     reactions: ReactionSummary;
     created_at: string;
+    deleted: boolean;
+    is_owner: boolean;
     user: {
         user_id: string;
         display_name: string | null;
@@ -48,6 +50,8 @@ export type PlyComment = {
     body: string;
     reactions: ReactionSummary;
     created_at: string;
+    deleted: boolean;
+    is_owner: boolean;
     user: {
         user_id: string;
         display_name: string | null;

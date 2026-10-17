@@ -59,8 +59,11 @@ return new class extends Migration
             $table->foreignId('post_request_context_id')->nullable()->constrained()->nullOnDelete();
             $table->text('body');
             $table->timestamp('created_at')->useCurrent();
+            $table->foreignId('deleted_by_user_id')->nullable()->constrained('users')->nullOnDelete();
+            $table->string('deletion_reason', 32)->nullable();
+            $table->softDeletes();
 
-            $table->index(['link_card_id', 'created_at']);
+            $table->index(['link_card_id', 'deleted_at', 'created_at']);
         });
 
         Schema::create('ply_attachments', function (Blueprint $table) {
@@ -78,6 +81,9 @@ return new class extends Migration
             $table->unsignedBigInteger('duration_ms')->nullable();
             $table->enum('status', ['pending', 'processing', 'ready', 'failed'])->default('pending');
             $table->timestamp('created_at')->useCurrent();
+            $table->string('archive_disk', 32)->nullable();
+            $table->string('archive_path', 2048)->nullable();
+            $table->softDeletes();
         });
 
         Schema::create('ply_comments', function (Blueprint $table) {
@@ -88,8 +94,11 @@ return new class extends Migration
             $table->foreignId('post_request_context_id')->nullable()->constrained()->nullOnDelete();
             $table->text('body');
             $table->timestamp('created_at')->useCurrent();
+            $table->foreignId('deleted_by_user_id')->nullable()->constrained('users')->nullOnDelete();
+            $table->string('deletion_reason', 32)->nullable();
+            $table->softDeletes();
 
-            $table->index(['ply_id', 'created_at']);
+            $table->index(['ply_id', 'deleted_at', 'created_at']);
         });
 
         Schema::create('content_reactions', function (Blueprint $table) {
@@ -125,6 +134,9 @@ return new class extends Migration
             $table->unsignedBigInteger('duration_ms')->nullable();
             $table->enum('status', ['pending', 'processing', 'ready', 'failed'])->default('pending');
             $table->timestamp('created_at')->useCurrent();
+            $table->string('archive_disk', 32)->nullable();
+            $table->string('archive_path', 2048)->nullable();
+            $table->softDeletes();
         });
 
     }

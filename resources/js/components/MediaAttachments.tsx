@@ -2,7 +2,19 @@ import { useState } from 'react';
 import type { Attachment } from '../types/link-card';
 import Modal from './Modal';
 
-export default function MediaAttachments({ attachments }: { attachments: Attachment[] }) {
+type MediaAttachmentsProps = {
+    attachments: Attachment[];
+    isSelecting?: boolean;
+    selectedIds?: Set<string>;
+    onSelectionChange?: (attachmentId: string, selected: boolean) => void;
+};
+
+export default function MediaAttachments({
+    attachments,
+    isSelecting = false,
+    selectedIds = new Set(),
+    onSelectionChange,
+}: MediaAttachmentsProps) {
     const [selectedAttachment, setSelectedAttachment] = useState<Attachment | null>(null);
 
     if (attachments.length === 0) return null;
@@ -22,7 +34,21 @@ export default function MediaAttachments({ attachments }: { attachments: Attachm
                         return <p key={attachment.id} className="status">サムネイルを処理しています…</p>;
                     }
 
-                    return (
+                    return isSelecting ? (
+                        <label key={attachment.id} className="selectable-attachment">
+                            <input
+                                type="checkbox"
+                                checked={selectedIds.has(attachment.id)}
+                                onChange={(event) => onSelectionChange?.(attachment.id, event.target.checked)}
+                            />
+                            <img
+                                src={source}
+                                alt={attachment.media_type === 'video' ? '添付動画のサムネイル' : '添付画像のサムネイル'}
+                                loading="lazy"
+                            />
+                            {attachment.media_type === 'video' && <span className="media-type">動画</span>}
+                        </label>
+                    ) : (
                         <button
                             key={attachment.id}
                             className="thumbnail"

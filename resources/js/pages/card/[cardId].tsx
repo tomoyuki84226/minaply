@@ -156,6 +156,20 @@ export default function CardPage() {
         });
     };
 
+    const updatePly = (plyId: string, update: (ply: Ply) => Ply | null) => {
+        setPlyData((current) => {
+            if (current === null) return null;
+            const plys = current.plys.flatMap((ply) => {
+                if (ply.id !== plyId) return [ply];
+                const updatedPly = update(ply);
+                return updatedPly === null ? [] : [updatedPly];
+            });
+            const updated = { ...current, plys };
+            cacheData(plysCacheKey, updated);
+            return updated;
+        });
+    };
+
     if (isLoading) return <main className="card-page"><p>カードを読み込んでいます…</p></main>;
     if (!card) return <main className="card-page"><p>カードが見つかりませんでした。</p></main>;
 
@@ -179,7 +193,15 @@ export default function CardPage() {
                             ply={ply}
                             to={`/ply/${encodeURIComponent(ply.id)}`}
                             canReact={currentUser !== null}
+                            canModerate={currentUser?.is_moderator === true}
                             onReactionChanged={(reactions) => updatePlyReaction(ply.id, reactions)}
+                            onDeleted={() => updatePly(ply.id, (current) => currentUser?.is_moderator
+                                ? { ...current, deleted: true, is_owner: false, attachments: [], reactions: { good: 0, bad: 0, current: null } }
+                                : null)}
+                            onAttachmentsDeleted={(ids) => updatePly(ply.id, (current) => {
+                                const removed = new Set(ids);
+                                return { ...current, attachments: current.attachments.filter((attachment) => !removed.has(attachment.id)) };
+                            })}
                         />
                     ))}
                 {plyData?.has_more && (

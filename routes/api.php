@@ -47,7 +47,7 @@ Route::get('/feed', [PlyController::class, 'feed'])->name('api.feed.index');
 Route::get('/cards/{linkCard}', [LinkCardController::class, 'show'])->name('api.cards.show');
 Route::get('/cards/{linkCard}/plys', [PlyController::class, 'index'])
     ->name('api.cards.plys.index');
-Route::get('/plys/{ply}', [PlyController::class, 'show'])->name('api.plys.show');
+Route::get('/plys/{ply}', [PlyController::class, 'show'])->withTrashed()->name('api.plys.show');
 
 Route::middleware(['auth:sanctum', 'user.not-deleted'])->group(function (): void {
     Route::post('/cards', [LinkCardController::class, 'store'])
@@ -59,6 +59,14 @@ Route::middleware(['auth:sanctum', 'user.not-deleted'])->group(function (): void
     Route::post('/plys/{ply}/comments', [PlyCommentController::class, 'store'])
         ->middleware('throttle:30,1')
         ->name('api.plys.comments.store');
+    Route::delete('/plys/{ply}', [PlyController::class, 'destroy'])
+        ->name('api.plys.destroy');
+    Route::delete('/ply-comments/{plyComment}', [PlyCommentController::class, 'destroy'])
+        ->name('api.ply-comments.destroy');
+    Route::delete('/plys/{ply}/attachments', [PlyController::class, 'destroyAttachments'])
+        ->name('api.plys.attachments.destroy');
+    Route::delete('/ply-comments/{plyComment}/attachments', [PlyCommentController::class, 'destroyAttachments'])
+        ->name('api.ply-comments.attachments.destroy');
     Route::patch('/plys/{ply}/reaction', [ContentReactionController::class, 'updatePly'])
         ->middleware('throttle:120,1')
         ->name('api.plys.reaction.update');
