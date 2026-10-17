@@ -21,6 +21,7 @@
 
         > .popup {
             position: absolute;
+            top: calc(100% + 0.25em);
             right: 0;
             display: grid;
             gap: 0.5rem;
