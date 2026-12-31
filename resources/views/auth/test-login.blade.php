@@ -3,7 +3,7 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>テストログイン - {{ config('app.name') }}</title>
+        <title>テストログイン - minaply</title>
         @vite(['resources/scss/app.scss', 'resources/js/auth/login.ts'])
     </head>
     <body class="auth-page" data-alert="{{ session('test_login_error') }}">

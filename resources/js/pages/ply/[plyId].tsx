@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate, useNavigationType, useOutletContext, useParams } from 'react-router-dom';
+import { Link, useNavigate, useNavigationType, useOutletContext, useParams } from 'react-router-dom';
 import LinkCardView from '../../components/LinkCardView';
 import PlyCommentForm from '../../components/PlyCommentForm';
 import PlyCommentView from '../../components/PlyCommentView';
 import PlyView from '../../components/PlyView';
+import UserAvatar from '../../components/UserAvatar';
 import type { DefaultLayoutContext } from '../../components/Layout/DefaultLayout';
 import { cacheData, deleteCachedData, getCachedData } from '../../lib/dataCache';
 import { responseMessage } from '../../lib/response';
 import useAttachmentThumbnailPolling from '../../lib/useAttachmentThumbnailPolling';
+import useDocumentTitle from '../../lib/useDocumentTitle';
 import useInfiniteScroll from '../../lib/useInfiniteScroll';
 import type { CursorPage, LinkCard, Ply, PlyComment, ReactionSummary } from '../../types/link-card';
 
@@ -24,6 +26,10 @@ export default function PlyPage() {
     ));
     const [isLoading, setIsLoading] = useState(data === null);
     const [isLoadingMore, setIsLoadingMore] = useState(false);
+    const user = data?.ply.user;
+    const userName = user?.display_name?.trim() || user?.user_id;
+    const cardTitle = data && (data.card.title || data.card.domain);
+    useDocumentTitle(data ? `「${cardTitle}」を${userName}が評価した` : 'ply');
 
     const fetchPly = useCallback(async (cursor?: string, signal?: AbortSignal) => {
         const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
@@ -185,11 +191,18 @@ export default function PlyPage() {
     };
 
     if (isLoading) return <main className="ply-page"><p>plyを読み込んでいます…</p></main>;
-    if (!data) return <main className="ply-page"><p>plyが見つかりませんでした。</p></main>;
+    if (!data || !user) return <main className="ply-page"><p>plyが見つかりませんでした。</p></main>;
 
     return (
         <main className="ply-page">
-            <h1>ply</h1>
+            <h1>
+                「{cardTitle}」を
+                <Link className="user" to={`/user/${encodeURIComponent(user.user_id)}`}>
+                    {user.avatar_url && <UserAvatar user={user} className="avatar" />}
+                    {userName}
+                </Link>
+                が評価した
+            </h1>
             <LinkCardView card={data.card} compact to={`/card/${encodeURIComponent(data.card.id)}`} />
             <PlyView
                 ply={data.ply}

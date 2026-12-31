@@ -1,6 +1,9 @@
 import { Link } from 'react-router-dom';
+import useDocumentTitle from '../lib/useDocumentTitle';
 
 export default function NotFoundPage() {
+    useDocumentTitle('ページが見つかりません');
+
     return (
         <main className="profile-page">
             <section className="guest">

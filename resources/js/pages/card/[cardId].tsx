@@ -7,6 +7,7 @@ import type { DefaultLayoutContext } from '../../components/Layout/DefaultLayout
 import { cacheData, getCachedData } from '../../lib/dataCache';
 import { responseMessage } from '../../lib/response';
 import useAttachmentThumbnailPolling from '../../lib/useAttachmentThumbnailPolling';
+import useDocumentTitle from '../../lib/useDocumentTitle';
 import useInfiniteScroll from '../../lib/useInfiniteScroll';
 import type { CursorPage, LinkCard, Ply, ReactionSummary } from '../../types/link-card';
 
@@ -170,6 +171,9 @@ export default function CardPage() {
         });
     };
 
+    const title = card ? card.title || card.domain : 'カード';
+    useDocumentTitle(title);
+
     if (isLoading) return <main className="card-page"><p>カードを読み込んでいます…</p></main>;
     if (!card) return <main className="card-page"><p>カードが見つかりませんでした。</p></main>;
 
@@ -177,7 +181,7 @@ export default function CardPage() {
         <main className="card-page">
             <h1>
                 <a href={card.url} target="_blank" rel="noopener noreferrer">
-                    {card.title || card.domain}
+                    {title}
                 </a>
             </h1>
             {(card.image_url || card.description) && (

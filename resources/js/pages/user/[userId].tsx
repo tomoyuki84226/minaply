@@ -6,6 +6,7 @@ import Modal from '../../components/Modal';
 import UserAvatar from '../../components/UserAvatar';
 import { cacheData, getCachedData } from '../../lib/dataCache';
 import { responseMessage } from '../../lib/response';
+import useDocumentTitle from '../../lib/useDocumentTitle';
 import type { CurrentUser, OAuthAccount, Provider, UserProfile, UserStatus } from '../../types/user';
 import LoadingSpinner from '../../components/LoadingSpinner';
 
@@ -277,6 +278,9 @@ export default function ProfilePage() {
         }
     };
 
+    const name = user?.display_name?.trim() || user?.user_id || 'プロフィール';
+    useDocumentTitle(notFound ? 'プロフィールが見つかりません' : name);
+
     if (isLoading) {
         return (
             <main className="profile-page is-loading" aria-busy="true">
@@ -288,8 +292,6 @@ export default function ProfilePage() {
     if (notFound || !user) {
         return <main className="profile-page"><section className="guest"><h1>プロフィールが見つかりません</h1><Link to="/">トップへ戻る</Link></section></main>;
     }
-
-    const name = user.display_name?.trim() || user.user_id;
 
     return (<>
         {user.avatar_url && (

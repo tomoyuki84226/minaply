@@ -5,6 +5,21 @@
     margin-inline: auto;
     padding-block: 2rem 7rem;
 
+    > h1 {
+        overflow-wrap: anywhere;
+
+        > .user {
+            margin-inline: 0.5em;
+
+            > .avatar {
+                width: 1.2em;
+                height: 1.2em;
+                margin-inline-end: 0.15em;
+                vertical-align: middle;
+            }
+        }
+    }
+
     > .comment-entry,
     > .comment-list {
         display: grid;
