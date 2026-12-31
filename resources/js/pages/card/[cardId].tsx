@@ -175,8 +175,14 @@ export default function CardPage() {
 
     return (
         <main className="card-page">
-            <h1>カード</h1>
-            <LinkCardView card={card} href={card.url} />
+            <h1>
+                <a href={card.url} target="_blank" rel="noopener noreferrer">
+                    {card.title || card.domain}
+                </a>
+            </h1>
+            {(card.image_url || card.description) && (
+                <LinkCardView card={card} href={card.url} showHeading={false} />
+            )}
             {currentUser ? (
                 <section className="ply-entry" aria-labelledby="ply-entry-title">
                     <h2 id="ply-entry-title">plyを投稿</h2>
