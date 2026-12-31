@@ -17,7 +17,6 @@ use App\Support\IdGenerator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -66,7 +65,7 @@ class PlyController extends Controller
                 'card' => $this->cardResponse($ply->card),
                 'ply' => $this->plyResponse(
                     $ply,
-                    (int) $ratings->get($this->ratingKey($ply->link_card_id, $ply->user_id))?->rating,
+                    $ratings->get($this->ratingKey($ply->link_card_id, $ply->user_id))?->rating,
                     $currentUser?->id,
                 ),
             ])->values(),
@@ -123,7 +122,7 @@ class PlyController extends Controller
             'rating' => $currentRating === null ? null : (int) $currentRating,
             'plys' => $plyCollection->map(fn (Ply $ply): array => $this->plyResponse(
                 $ply,
-                (int) $ratings->get($ply->user_id)?->rating,
+                $ratings->get($ply->user_id)?->rating,
                 $currentUser?->id,
             ))->values(),
             'next_cursor' => $plys->nextCursor()?->encode(),
@@ -180,13 +179,33 @@ class PlyController extends Controller
 
         return response()->json([
             'card' => $this->cardResponse($ply->card),
-            'ply' => $this->plyResponse($ply, (int) $rating, $currentUser?->id),
+            'ply' => $this->plyResponse($ply, $rating, $currentUser?->id),
             'comments' => $comments->getCollection()
                 ->map(fn (PlyComment $comment): array => $this->commentResponse($comment, $currentUser?->id))
                 ->values(),
             'next_cursor' => $comments->nextCursor()?->encode(),
             'has_more' => $comments->hasMorePages(),
         ]);
+    }
+
+    public function updateRating(Request $request, LinkCard $linkCard): JsonResponse
+    {
+        $validated = $request->validate(['rating' => ['required', 'integer', 'between:0,5']]);
+        $rating = (int) $validated['rating'];
+        db_transaction(function (string $connection) use ($request, $linkCard, $rating): void {
+            $this->saveRating($connection, $linkCard, $request->user()->id, $rating);
+        });
+
+        return response()->json(['rating' => $rating]);
+    }
+
+    private function saveRating(string $connection, LinkCard $card, int $userId, int $rating): void
+    {
+        LinkCardRating::on($connection)->upsert([[
+            'link_card_id' => $card->id,
+            'user_id' => $userId,
+            'rating' => $rating,
+        ]], ['user_id', 'link_card_id'], ['rating', 'updated_at']);
     }
 
     public function store(StorePlyRequest $request, LinkCard $linkCard): JsonResponse
@@ -200,14 +219,9 @@ class PlyController extends Controller
         try {
             $ply = db_transaction(function (string $connection) use ($request, $validated, $linkCard, $user, &$storedPaths, &$attachmentIds): Ply {
                 $context = $this->contextRecorder->record($connection, $request);
-                $now = now();
-                DB::connection($connection)->table('link_card_ratings')->upsert([[
-                    'user_id' => $user->id,
-                    'link_card_id' => $linkCard->id,
-                    'rating' => $validated['rating'],
-                    'created_at' => $now,
-                    'updated_at' => $now,
-                ]], ['user_id', 'link_card_id'], ['rating', 'updated_at']);
+                if (isset($validated['rating'])) {
+                    $this->saveRating($connection, $linkCard, $user->id, (int) $validated['rating']);
+                }
 
                 $ply = Ply::on($connection)->create([
                     'ply_id' => IdGenerator::generate(),
@@ -334,7 +348,7 @@ class PlyController extends Controller
     }
 
     /** @return array<string, mixed> */
-    private function plyResponse(Ply $ply, int $rating, ?int $currentUserId): array
+    private function plyResponse(Ply $ply, ?int $rating, ?int $currentUserId): array
     {
         $deleted = $ply->trashed();
 

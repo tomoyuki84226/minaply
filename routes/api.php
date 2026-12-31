@@ -53,6 +53,9 @@ Route::middleware(['auth:sanctum', 'user.not-deleted'])->group(function (): void
     Route::post('/cards', [LinkCardController::class, 'store'])
         ->middleware('throttle:10,1')
         ->name('api.cards.store');
+    Route::put('/cards/{linkCard}/rating', [PlyController::class, 'updateRating'])
+        ->middleware('throttle:30,1')
+        ->name('api.cards.rating.update');
     Route::post('/cards/{linkCard}/plys', [PlyController::class, 'store'])
         ->middleware('throttle:30,1')
         ->name('api.cards.plys.store');

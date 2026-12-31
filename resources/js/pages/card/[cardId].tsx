@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigationType, useOutletContext, useParams } from 'react-router-dom';
 import LinkCardView from '../../components/LinkCardView';
-import PlyForm from '../../components/PlyForm';
+import CardRating from '../../components/CardRating';
+import CommentComposer from '../../components/CommentComposer';
 import PlyView from '../../components/PlyView';
 import type { DefaultLayoutContext } from '../../components/Layout/DefaultLayout';
-import { cacheData, getCachedData } from '../../lib/dataCache';
+import { cacheData, clearDataCache, getCachedData } from '../../lib/dataCache';
 import { responseMessage } from '../../lib/response';
 import useAttachmentThumbnailPolling from '../../lib/useAttachmentThumbnailPolling';
 import useDocumentTitle from '../../lib/useDocumentTitle';
@@ -189,10 +190,24 @@ export default function CardPage() {
             )}
             {currentUser ? (
                 <section className="ply-entry" aria-labelledby="ply-entry-title">
-                    <h2 id="ply-entry-title">plyを投稿</h2>
-                    <PlyForm cardId={card.id} initialRating={rating ?? 5} onPosted={loadPlys} />
+                    <h2 id="ply-entry-title">あなたの評価</h2>
+                    <CardRating cardId={card.id} rating={rating} onChanged={(value) => {
+                        clearDataCache();
+                        setPlyData((current) => {
+                            if (!current) return current;
+                            const updated = {
+                                ...current,
+                                rating: value,
+                                plys: current.plys.map((ply) => ply.user.user_id === currentUser.user_id
+                                    ? { ...ply, rating: value } : ply),
+                            };
+                            cacheData(plysCacheKey, updated);
+                            return updated;
+                        });
+                    }} />
+                    <CommentComposer key={card.id} endpoint={`/api/cards/${encodeURIComponent(card.id)}/plys`} onPosted={loadPlys} />
                 </section>
-            ) : <p>plyを投稿するにはログインが必要です。</p>}
+            ) : <p>評価やコメントをするにはログインが必要です。</p>}
             <section className="ply-list" aria-labelledby="plys-title">
                 <h2 id="plys-title">ply</h2>
                 {plys.length === 0

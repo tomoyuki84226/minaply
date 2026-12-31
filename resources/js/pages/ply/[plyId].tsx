@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useNavigationType, useOutletContext, useParams } from 'react-router-dom';
 import LinkCardView from '../../components/LinkCardView';
-import PlyCommentForm from '../../components/PlyCommentForm';
+import CommentComposer from '../../components/CommentComposer';
 import PlyCommentView from '../../components/PlyCommentView';
 import PlyView from '../../components/PlyView';
 import UserAvatar from '../../components/UserAvatar';
@@ -29,7 +29,7 @@ export default function PlyPage() {
     const user = data?.ply.user;
     const userName = user?.display_name?.trim() || user?.user_id;
     const cardTitle = data && (data.card.title || data.card.domain);
-    useDocumentTitle(data ? `「${cardTitle}」を${userName}が評価した` : 'ply');
+    useDocumentTitle(data ? `「${cardTitle}」への${userName}の投稿` : 'ply');
 
     const fetchPly = useCallback(async (cursor?: string, signal?: AbortSignal) => {
         const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
@@ -196,12 +196,12 @@ export default function PlyPage() {
     return (
         <main className="ply-page">
             <h1>
-                「{cardTitle}」を
+                「{cardTitle}」への
                 <Link className="user" to={`/user/${encodeURIComponent(user.user_id)}`}>
                     {user.avatar_url && <UserAvatar user={user} className="avatar" />}
                     {userName}
                 </Link>
-                が評価した
+                の投稿
             </h1>
             <LinkCardView card={data.card} compact to={`/card/${encodeURIComponent(data.card.id)}`} />
             <PlyView
@@ -213,10 +213,7 @@ export default function PlyPage() {
                 onAttachmentsDeleted={updatePlyAttachments}
             />
             {currentUser && !data.ply.deleted ? (
-                <section className="comment-entry" aria-labelledby="comment-entry-title">
-                    <h2 id="comment-entry-title">コメントを投稿</h2>
-                    <PlyCommentForm plyId={data.ply.id} onPosted={loadPly} />
-                </section>
+                <CommentComposer key={data.ply.id} endpoint={`/api/plys/${encodeURIComponent(data.ply.id)}/comments`} onPosted={loadPly} />
             ) : <p>コメントするにはログインが必要です。</p>}
             <section className="comment-list" aria-labelledby="comments-title">
                 <h2 id="comments-title">コメント</h2>

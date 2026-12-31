@@ -1,0 +1,69 @@
+import { useState, type FormEvent } from 'react';
+import csrfToken from '../lib/csrfToken';
+import AttachmentPicker from './AttachmentPicker';
+import Modal from './Modal';
+
+type Props = {
+    endpoint: string;
+    onPosted: () => Promise<void>;
+};
+
+export default function CommentComposer({ endpoint, onPosted }: Props) {
+    const [open, setOpen] = useState(false);
+    const [posting, setPosting] = useState(false);
+    const [attachments, setAttachments] = useState<File[]>([]);
+    const [error, setError] = useState('');
+
+    const close = () => {
+        if (posting) return;
+        setOpen(false);
+        setAttachments([]);
+        setError('');
+    };
+
+    const submit = async (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        attachments.forEach((file) => data.append('attachments[]', file));
+        setPosting(true);
+        setError('');
+        try {
+            const response = await fetch(endpoint, {
+                method: 'POST',
+                headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken() },
+                body: data,
+            });
+            if (!response.ok) {
+                const result = await response.json().catch(() => null) as { message?: string; errors?: Record<string, string[]> } | null;
+                if (response.status === 422 && result?.errors) {
+                    setError(Object.values(result.errors).flat()[0] ?? '入力内容を確認してください。');
+                    return;
+                }
+                throw new Error(result?.message ?? 'コメントを投稿できませんでした。');
+            }
+            setOpen(false);
+            setAttachments([]);
+            await onPosted().catch(() => alert('投稿しましたが、一覧を更新できませんでした。'));
+        } catch (error) {
+            alert(error instanceof Error ? error.message : 'コメントを投稿できませんでした。');
+        } finally {
+            setPosting(false);
+        }
+    };
+
+    return (
+        <>
+            <button type="button" aria-haspopup="dialog" disabled={posting} onClick={() => setOpen(true)}>コメントを書く</button>
+            <Modal isOpen={open} title="コメントを投稿" onClose={close}>
+                <form className="ply-form" onSubmit={submit}>
+                    <label htmlFor="comment-body">コメント</label>
+                    <AttachmentPicker inputId="comment-attachments" disabled={posting} onChange={setAttachments}>
+                        <textarea id="comment-body" name="body" required maxLength={2000} rows={5} disabled={posting} />
+                    </AttachmentPicker>
+                    {error && <p className="field-error">{error}</p>}
+                    <button type="submit" disabled={posting}>{posting ? '投稿中…' : '投稿する'}</button>
+                </form>
+            </Modal>
+        </>
+    );
+}

@@ -32,7 +32,7 @@ export type ReactionSummary = {
 export type Ply = {
     id: string;
     body: string;
-    rating: number;
+    rating: number | null;
     reactions: ReactionSummary;
     created_at: string;
     deleted: boolean;

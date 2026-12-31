@@ -437,6 +437,31 @@ class LinkCardApiTest extends TestCase
         $this->assertDatabaseCount('plys', 2);
     }
 
+    public function test_card_rating_and_comment_can_be_saved_independently(): void
+    {
+        $card = LinkCard::query()->create([
+            'url_hash' => str_repeat('b', 64),
+            'url' => 'https://example.com/independent',
+            'domain' => 'example.com',
+            'description' => 'Card',
+        ]);
+        $ratingUrl = route('api.cards.rating.update', $card);
+        $this->putJson($ratingUrl, ['rating' => 3])->assertUnauthorized();
+        $this->actingAs(User::factory()->create());
+        $this->putJson($ratingUrl, ['rating' => 6])->assertUnprocessable();
+        $postUrl = route('api.cards.plys.store', $card);
+        $listUrl = route('api.cards.plys.index', $card);
+        $this->postJson($postUrl, ['body' => '評価前'])->assertCreated();
+        $this->getJson($listUrl)->assertJsonPath('plys.0.rating', null);
+        $this->putJson($ratingUrl, ['rating' => 0])->assertOk();
+        $this->assertDatabaseCount('plys', 1);
+        $this->postJson($postUrl, ['body' => '評価後'])->assertCreated();
+        $this->getJson($listUrl)->assertJsonPath('rating', 0)->assertJsonPath('plys.1.rating', 0);
+        $this->putJson($ratingUrl, ['rating' => 5])->assertOk();
+        $this->getJson($listUrl)->assertJsonPath('plys.0.rating', 5)->assertJsonPath('plys.1.rating', 5);
+        $this->assertDatabaseCount('link_card_ratings', 1);
+    }
+
     public function test_ply_accepts_zero_rating(): void
     {
         $user = User::factory()->create();

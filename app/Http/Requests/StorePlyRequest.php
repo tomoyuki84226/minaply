@@ -17,7 +17,7 @@ class StorePlyRequest extends FormRequest
     {
         return [
             'body' => ['required', 'string', 'max:2000'],
-            'rating' => ['required', 'integer', 'between:0,5'],
+            'rating' => ['sometimes', 'integer', 'between:0,5'],
             'attachments' => ['nullable', 'array', 'max:2'],
             'attachments.*' => ['file', 'mimetypes:image/jpeg,image/png,image/webp,video/mp4,video/webm', 'max:102400'],
         ];
@@ -41,7 +41,6 @@ class StorePlyRequest extends FormRequest
         return [
             'body.required' => 'plyを入力してください。',
             'body.max' => 'plyは2000文字以内で入力してください。',
-            'rating.required' => '評価を選択してください。',
             'rating.between' => '評価は0から5で選択してください。',
             'attachments.max' => '画像は2枚まで添付できます。',
             'attachments.*.mimetypes' => 'JPEG、PNG、WebP画像またはMP4、WebM動画を選択してください。',

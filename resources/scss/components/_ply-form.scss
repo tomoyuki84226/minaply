@@ -85,3 +85,22 @@
         }
     }
 }
+
+.card-rating {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    margin-bottom: 1rem;
+
+    > button {
+        min-width: 2.5rem;
+        min-height: 2.5rem;
+    }
+
+    > [aria-pressed="true"] {
+        font-weight: bold;
+        outline: 2px solid currentColor;
+        outline-offset: -3px;
+    }
+}
