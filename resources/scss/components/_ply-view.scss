@@ -41,7 +41,8 @@
         margin-top: 0.75rem;
     }
 
-    > header {
+    > header,
+    &.deleted > details > header {
         display: flex;
         align-items: center;
         justify-content: flex-start;
