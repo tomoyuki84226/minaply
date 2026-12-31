@@ -23,13 +23,14 @@
         }
     }
 
-    > .fill-overlay {
-        position: absolute;
-        left: 0;
-        overflow: hidden;
+    > .partial {
+        background-color: currentColor;
+        background-image: linear-gradient(var(--star-yellow), var(--star-yellow));
+        background-repeat: no-repeat;
+        background-clip: text;
+        -webkit-text-fill-color: transparent;
     }
 
-    > .fill-overlay,
     > .filled {
         color: var(--star-yellow);
     }
