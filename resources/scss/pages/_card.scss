@@ -6,11 +6,20 @@
     padding-block: 2rem 7rem;
 
     > h1 {
+        margin-bottom: 0;
         overflow-wrap: anywhere;
 
         > a {
             color: inherit;
         }
+    }
+
+    > .card-summary {
+        display: flex;
+        white-space: nowrap;
+        align-items: center;
+        gap: 0.5rem;
+        margin: 0;
     }
 
     > .link-card-view {

@@ -1,0 +1,57 @@
+.rating-stars {
+    --star-yellow: #ffd43b;
+    display: inline-flex;
+    position: relative;
+    white-space: nowrap;
+    color: #999;
+
+    > button {
+        display: grid;
+        place-items: center;
+        min-width: 1.75rem;
+        min-height: 2.5rem;
+        padding: 0;
+        border: 0;
+        color: inherit;
+        background: transparent;
+        font-size: 1.5rem;
+        line-height: 1;
+
+        &:enabled:hover,
+        &:focus-visible {
+            text-decoration: underline;
+        }
+    }
+
+    > .fill-overlay {
+        position: absolute;
+        left: 0;
+        overflow: hidden;
+    }
+
+    > .fill-overlay,
+    > .filled {
+        color: var(--star-yellow);
+    }
+
+    > .zero-rating[aria-pressed="true"] {
+        outline: 2px solid currentColor;
+        outline-offset: -3px;
+    }
+
+    > .zero-rating > .cracked-star {
+        clip-path: polygon(0 0, 53% 0, 40% 51%, 51% 50%, 44% 100%, 0 100%,
+            0 0, 100% 0, 100% 100%, 48% 100%, 62% 40%, 51% 42%, 58% 0);
+    }
+
+    @media (hover: hover) {
+        > button:not(.zero-rating):enabled:hover,
+        > button:not(.zero-rating):has(~ button:enabled:hover) {
+            color: var(--star-yellow);
+        }
+
+        > button:enabled:hover ~ button {
+            color: inherit;
+        }
+    }
+}

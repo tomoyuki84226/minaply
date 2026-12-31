@@ -8,6 +8,7 @@ import AutoLinkText from './AutoLinkText';
 import TextLinkCards from './TextLinkCards';
 import MediaAttachments from './MediaAttachments';
 import ReactionButtons from './ReactionButtons';
+import RatingStars from './RatingStars';
 
 type PlyViewProps = {
     ply: Ply;
@@ -46,7 +47,7 @@ export default function PlyView({ ply, to, canReact, canModerate, onReactionChan
                             <UserAvatar user={ply.user} className="avatar" />
                             <span>{ply.user.display_name?.trim() || ply.user.user_id}</span>
                         </Link>
-                        {ply.rating !== null && <strong>評価: {ply.rating}</strong>}
+                        {ply.rating !== null && <RatingStars rating={ply.rating} />}
                     </header>
                     <p className="body unconfirmet"><AutoLinkText text={ply.body} /></p>
                     <time dateTime={ply.created_at}>{formatDate(ply.created_at)}</time>
@@ -93,7 +94,7 @@ export default function PlyView({ ply, to, canReact, canModerate, onReactionChan
         <article className="ply-view">
             <header>
                 <Link className="user" to={`/user/${encodeURIComponent(ply.user.user_id)}`}><UserAvatar user={ply.user} className="avatar" /><span>{ply.user.display_name?.trim() || ply.user.user_id}</span></Link>
-                {ply.rating !== null && <strong>評価: {ply.rating}</strong>}
+                {ply.rating !== null && <RatingStars rating={ply.rating} />}
             </header>
             {(ply.is_owner || canModerate) && (
                 <div ref={menuRef} className="content-menu">

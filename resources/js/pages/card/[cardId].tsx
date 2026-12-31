@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigationType, useOutletContext, useParams } from 'react-router-dom';
 import LinkCardView from '../../components/LinkCardView';
 import CardRating from '../../components/CardRating';
+import RatingBreakdown from '../../components/RatingBreakdown';
 import CommentComposer from '../../components/CommentComposer';
 import PlyView from '../../components/PlyView';
 import type { DefaultLayoutContext } from '../../components/Layout/DefaultLayout';
@@ -10,9 +11,9 @@ import { responseMessage } from '../../lib/response';
 import useAttachmentThumbnailPolling from '../../lib/useAttachmentThumbnailPolling';
 import useDocumentTitle from '../../lib/useDocumentTitle';
 import useInfiniteScroll from '../../lib/useInfiniteScroll';
-import type { CursorPage, LinkCard, Ply, ReactionSummary } from '../../types/link-card';
+import type { CursorPage, LinkCard, Ply, RatingSummary, ReactionSummary } from '../../types/link-card';
 
-type PlysResponse = CursorPage & { rating: number | null; plys: Ply[] };
+type PlysResponse = CursorPage & { rating: number | null; rating_summary: RatingSummary; comment_count: number; plys: Ply[] };
 
 export default function CardPage() {
     const { cardId = '' } = useParams();
@@ -59,6 +60,8 @@ export default function CardPage() {
             const updated = {
                 ...current,
                 rating: loaded.rating,
+                rating_summary: loaded.rating_summary,
+                comment_count: loaded.comment_count,
                 plys: [...loaded.plys, ...current.plys.filter((ply) => !refreshedIds.has(ply.id))],
             };
             cacheData(plysCacheKey, updated);
@@ -166,7 +169,9 @@ export default function CardPage() {
                 const updatedPly = update(ply);
                 return updatedPly === null ? [] : [updatedPly];
             });
-            const updated = { ...current, plys };
+            const wasDeleted = current.plys.some((ply) => ply.id === plyId && !ply.deleted)
+                && !plys.some((ply) => ply.id === plyId && !ply.deleted);
+            const updated = { ...current, plys, comment_count: current.comment_count - Number(wasDeleted) };
             cacheData(plysCacheKey, updated);
             return updated;
         });
@@ -185,19 +190,26 @@ export default function CardPage() {
                     {title}
                 </a>
             </h1>
+            {plyData && (
+                <div className="card-summary">
+                    <RatingBreakdown summary={plyData.rating_summary} />
+                    <span><span role="img" aria-label="コメント">💬</span> {plyData.comment_count}件</span>
+                </div>
+            )}
             {(card.image_url || card.description) && (
                 <LinkCardView card={card} href={card.url} showHeading={false} />
             )}
             {currentUser ? (
                 <section className="ply-entry" aria-labelledby="ply-entry-title">
                     <h2 id="ply-entry-title">あなたの評価</h2>
-                    <CardRating cardId={card.id} rating={rating} onChanged={(value) => {
+                    <CardRating cardId={card.id} rating={rating} onChanged={(value, summary) => {
                         clearDataCache();
                         setPlyData((current) => {
                             if (!current) return current;
                             const updated = {
                                 ...current,
                                 rating: value,
+                                rating_summary: summary,
                                 plys: current.plys.map((ply) => ply.user.user_id === currentUser.user_id
                                     ? { ...ply, rating: value } : ply),
                             };

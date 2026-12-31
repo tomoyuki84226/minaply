@@ -120,6 +120,8 @@ class PlyController extends Controller
 
         return response()->json([
             'rating' => $currentRating === null ? null : (int) $currentRating,
+            'rating_summary' => $this->ratingSummary($linkCard),
+            'comment_count' => Ply::query()->where('link_card_id', $linkCard->id)->count(),
             'plys' => $plyCollection->map(fn (Ply $ply): array => $this->plyResponse(
                 $ply,
                 $ratings->get($ply->user_id)?->rating,
@@ -196,7 +198,26 @@ class PlyController extends Controller
             $this->saveRating($connection, $linkCard, $request->user()->id, $rating);
         });
 
-        return response()->json(['rating' => $rating]);
+        return response()->json(['rating' => $rating, 'rating_summary' => $this->ratingSummary($linkCard)]);
+    }
+
+    private function ratingSummary(LinkCard $card): array
+    {
+        $counts = array_fill(0, 6, 0);
+        $points = 0;
+        foreach ($card->ratings()->selectRaw('rating, count(rating) as total')->groupBy('rating')->get() as $row) {
+            $counts[$row->rating] = (int) $row->total;
+            $points += $row->rating * $counts[$row->rating];
+        }
+        $total = array_sum($counts);
+        $nonzeroCount = $total - $counts[0];
+
+        return [
+            'count' => $total,
+            'average' => $total === 0 ? null : round($points / $total, 2),
+            'average_without_zero' => $nonzeroCount === 0 ? null : round($points / $nonzeroCount, 2),
+            'counts' => $counts,
+        ];
     }
 
     private function saveRating(string $connection, LinkCard $card, int $userId, int $rating): void

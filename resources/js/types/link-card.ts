@@ -1,3 +1,10 @@
+export type RatingSummary = {
+    count: number;
+    average: number | null;
+    average_without_zero: number | null;
+    counts: number[];
+};
+
 export type LinkCard = {
     id: string;
     url: string;

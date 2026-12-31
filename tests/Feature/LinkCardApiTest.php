@@ -452,14 +452,21 @@ class LinkCardApiTest extends TestCase
         $postUrl = route('api.cards.plys.store', $card);
         $listUrl = route('api.cards.plys.index', $card);
         $this->postJson($postUrl, ['body' => '評価前'])->assertCreated();
-        $this->getJson($listUrl)->assertJsonPath('plys.0.rating', null);
-        $this->putJson($ratingUrl, ['rating' => 0])->assertOk();
+        $this->getJson($listUrl)->assertJsonPath('plys.0.rating', null)
+            ->assertJsonPath('rating_summary.counts', [0, 0, 0, 0, 0, 0]);
+        $this->putJson($ratingUrl, ['rating' => 0])->assertOk()
+            ->assertJsonPath('rating_summary.average_without_zero', null)
+            ->assertJsonPath('rating_summary.counts', [1, 0, 0, 0, 0, 0]);
         $this->assertDatabaseCount('plys', 1);
         $this->postJson($postUrl, ['body' => '評価後'])->assertCreated();
         $this->getJson($listUrl)->assertJsonPath('rating', 0)->assertJsonPath('plys.1.rating', 0);
         $this->putJson($ratingUrl, ['rating' => 5])->assertOk();
-        $this->getJson($listUrl)->assertJsonPath('plys.0.rating', 5)->assertJsonPath('plys.1.rating', 5);
+        $this->getJson($listUrl)->assertJsonPath('plys.0.rating', 5)->assertJsonPath('plys.1.rating', 5)
+            ->assertJsonPath('rating_summary.counts', [0, 0, 0, 0, 0, 1]);
         $this->assertDatabaseCount('link_card_ratings', 1);
+        $this->actingAs(User::factory()->create())->putJson($ratingUrl, ['rating' => 0])->assertOk()
+            ->assertJsonPath('rating_summary.average', 2.5)
+            ->assertJsonPath('rating_summary.average_without_zero', 5);
     }
 
     public function test_ply_accepts_zero_rating(): void
