@@ -12,12 +12,12 @@ Composer、JavaScript の依存関係のインストールやコンパイル、L
 - PHPUnit、Pest、Laravel のテストコマンド
 - PHP やサーバー側の実行環境に依存する各種コマンド
 
-Vagrant 環境には、次の手順でログインする。
+Vagrant コマンドは実行ツールの作業ディレクトリ（`workdir`）にプロジェクトの親ディレクトリ（`D:\tomoyuki\documents\www`）を指定し、ホスト側では1回につき1コマンドを単独で実行する。`Set-Location` や `cd` を前置せず、コマンドの先頭を `vagrant` にする。
+
+対話実行では `vagrant ssh` でログイン後、VM内で `cd /web/minaply` を実行する。非対話実行では次のようにVM内の作業ディレクトリを指定する。
 
 ```text
-cd ../
-vagrant ssh
-cd /web/minaply
+vagrant ssh -c "cd /web/minaply && npm run typecheck"
 ```
 
 Vagrant が起動していない場合は、`vagrant ssh` の前に `vagrant up` を実行すること。
@@ -26,6 +26,10 @@ VMがrunningなのに `/web/minaply` が存在しない場合は、`vagrant relo
 
 composerとnodeパッケージで不足しているものがあればその場で導入して良い。
 dnf apt は指示を仰ぐこと。
+
+# Git の操作
+
+Git コマンドはプロジェクトのルートを作業ディレクトリに指定し、1回につき1コマンドを単独で実行する。`git add`、`git diff --cached --check`、`git commit` などは連結せず、それぞれの結果を確認してから次へ進む。
 
 # このプロジェクトの設計
 
