@@ -1,15 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { FormEvent } from 'react';
-import { useNavigate, useNavigationType, useOutletContext } from 'react-router-dom';
+import { useNavigationType, useOutletContext } from 'react-router-dom';
 import LinkCardView from '../components/LinkCardView';
 import PlyView from '../components/PlyView';
 import type { DefaultLayoutContext } from '../components/Layout/DefaultLayout';
-import csrfToken from '../lib/csrfToken';
 import { cacheData, getCachedData } from '../lib/dataCache';
 import { responseMessage } from '../lib/response';
 import useAttachmentThumbnailPolling from '../lib/useAttachmentThumbnailPolling';
 import useInfiniteScroll from '../lib/useInfiniteScroll';
-import type { CursorPage, FeedItem, LinkCard, ReactionSummary } from '../types/link-card';
+import type { CursorPage, FeedItem, ReactionSummary } from '../types/link-card';
 
 const feedCacheKey = 'feed';
 type FeedResponse = CursorPage & { items: FeedItem[] };
@@ -17,15 +15,11 @@ const emptyFeed: FeedResponse = { items: [], next_cursor: null, has_more: false 
 
 export default function HomePage() {
     const { currentUser } = useOutletContext<DefaultLayoutContext>();
-    const navigate = useNavigate();
     const navigationType = useNavigationType();
     const shouldRestoreCache = navigationType === 'POP';
     const [feed, setFeed] = useState<FeedResponse>(() => (
         shouldRestoreCache ? getCachedData<FeedResponse>(feedCacheKey) ?? emptyFeed : emptyFeed
     ));
-    const [url, setUrl] = useState('');
-    const [urlError, setUrlError] = useState('');
-    const [isRegistering, setIsRegistering] = useState(false);
     const [isLoadingMore, setIsLoadingMore] = useState(false);
 
     const fetchFeed = useCallback(async (cursor?: string, signal?: AbortSignal) => {
@@ -140,45 +134,8 @@ export default function HomePage() {
         });
     };
 
-    const registerCard = async (event: FormEvent<HTMLFormElement>) => {
-        event.preventDefault();
-        setUrlError('');
-        setIsRegistering(true);
-
-        try {
-            const response = await fetch('/api/cards', {
-                method: 'POST',
-                headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken() },
-                body: JSON.stringify({ url }),
-            });
-            if (!response.ok) {
-                const data = await response.json().catch(() => null) as { message?: string; errors?: { url?: string[] } } | null;
-                setUrlError(data?.errors?.url?.[0] ?? data?.message ?? 'URLを登録できませんでした。');
-                return;
-            }
-            const card = await response.json() as LinkCard;
-            navigate(`/card/${encodeURIComponent(card.id)}`);
-        } catch {
-            alert('URLを登録できませんでした。');
-        } finally {
-            setIsRegistering(false);
-        }
-    };
-
     return (
         <main className="home-page">
-            <section className="url-registration" aria-labelledby="url-registration-title">
-                <h2 id="url-registration-title">URLからカードを作成</h2>
-                {currentUser ? (
-                    <form onSubmit={registerCard}>
-                        <label htmlFor="card-url">URL</label>
-                        <input id="card-url" type="url" value={url} onChange={(event) => setUrl(event.target.value)} required maxLength={2048} />
-                        {urlError && <p className="field-error">{urlError}</p>}
-                        <button type="submit" disabled={isRegistering}>{isRegistering ? '取得しています…' : 'カード情報を取得'}</button>
-                    </form>
-                ) : <p>カードの登録とplyの投稿にはログインが必要です。</p>}
-            </section>
-
             <section className="timeline" aria-labelledby="timeline-title">
                 <h2 id="timeline-title">新着ply</h2>
                 {feed.items.length === 0 ? <p>まだplyはありません。</p> : (

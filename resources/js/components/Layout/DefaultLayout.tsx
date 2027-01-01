@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Outlet, Link } from 'react-router-dom';
+import { Outlet, Link, useLocation } from 'react-router-dom';
 import { responseMessage } from '../../lib/response';
 import type { CurrentUser } from '../../types/user';
+import CardSearch from '../CardSearch';
 import CurrentUserPanel from '../CurrentUserPanel';
 
 export type DefaultLayoutContext = {
@@ -10,6 +11,7 @@ export type DefaultLayoutContext = {
 };
 
 export default function DefaultLayout() {
+    const location = useLocation();
     const [user, setUser] = useState<CurrentUser | null>(null);
     const updateCurrentUser = (updatedUser: Partial<CurrentUser>) => {
         setUser((currentUser) => currentUser ? { ...currentUser, ...updatedUser } : currentUser);
@@ -40,7 +42,10 @@ export default function DefaultLayout() {
     return (
         <>
             <div className="default-layout">
-                <h1><Link to="/">minaply</Link></h1>
+                <header className="site-header">
+                    <h1><Link to="/">minaply</Link></h1>
+                    <CardSearch key={location.key} historyKey={location.key} canRegister={user !== null} />
+                </header>
                 <div>
                     <Outlet context={{ currentUser: user, updateCurrentUser }} />
                 </div>

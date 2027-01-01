@@ -34,6 +34,43 @@ class LinkCardApiTest extends TestCase
         $this->withHeader('Origin', 'http://minaply.local');
     }
 
+    public function test_guest_can_search_saved_cards_by_domain_title_and_url(): void
+    {
+        Http::fake();
+        $url = 'https://example.org/article';
+        $card = LinkCard::query()->create([
+            'url_hash' => hash('sha256', $url),
+            'domain' => 'example.org',
+            'path' => 'article',
+            'title' => '京都の美術館を巡る',
+        ]);
+
+        foreach (['AMPLE.ORG', '美術館', 'AMPLE.ORG　 京都', '美術館 京都', $url.'#section'] as $query) {
+            $this->getJson(route('api.cards.index', ['q' => $query]))
+                ->assertOk()->assertJsonCount(1, 'cards')->assertJsonPath('cards.0.id', $card->url_hash);
+        }
+        foreach (['%', 'AMPLE.ORG 大阪', '大阪 京都', 'https://example.org/unknown'] as $query) {
+            $this->getJson(route('api.cards.index', ['q' => $query]))
+                ->assertOk()->assertJsonCount(0, 'cards');
+        }
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('link_cards', 1);
+    }
+
+    public function test_card_search_returns_at_most_twenty_matches(): void
+    {
+        foreach (range(1, 21) as $id) {
+            LinkCard::query()->create([
+                'url_hash' => hash('sha256', "https://example.org/$id"),
+                'domain' => 'example.org',
+                'path' => (string) $id,
+                'title' => '京都の美術館',
+            ]);
+        }
+        $this->getJson(route('api.cards.index', ['q' => 'example 京都']))
+            ->assertOk()->assertJsonCount(20, 'cards');
+    }
+
     public function test_card_uses_og_url_as_public_hash_id_and_falls_back_to_twitter_metadata(): void
     {
         Storage::fake('public');

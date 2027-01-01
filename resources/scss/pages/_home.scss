@@ -5,25 +5,10 @@
     margin-inline: auto;
     padding-block: 2rem 7rem;
 
-    .url-registration,
     .timeline,
     .feed-list {
         display: grid;
         gap: 1rem;
-    }
-
-    .url-registration > form {
-        display: grid;
-        gap: 0.5rem;
-        align-items: start;
-
-        > button {
-            justify-self: start;
-        }
-
-        > .field-error {
-            margin: 0;
-        }
     }
 
     .feed-item {

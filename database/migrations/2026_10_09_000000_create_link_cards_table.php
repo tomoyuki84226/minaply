@@ -23,6 +23,11 @@ return new class extends Migration
             $table->index('image_url', null, 'hash');
         });
 
+        if (DB::getDriverName() === 'pgsql') {
+            DB::statement('CREATE EXTENSION IF NOT EXISTS pgroonga');
+            DB::statement('CREATE INDEX link_cards_title_fulltext ON link_cards USING pgroonga (title)');
+        }
+
         Schema::create('link_card_sources', function (Blueprint $table) {
             $table->char('id', 64)->primary();
             $table->foreignId('link_card_id')->constrained()->cascadeOnDelete();

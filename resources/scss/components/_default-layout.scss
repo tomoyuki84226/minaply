@@ -27,3 +27,85 @@
         left: 1em;
     }
 }
+
+.site-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.5rem 1.25rem;
+    width: min(94%, 90rem);
+    margin-inline: auto;
+    padding-block: 0.75rem;
+    border-bottom: 1px solid var(--color-border);
+
+    > h1 {
+        margin: 0;
+    }
+
+    > .card-search {
+        flex: 1 1 17rem;
+        min-width: 0;
+        max-width: 36rem;
+    }
+}
+
+.card-search {
+    position: relative;
+    > form {
+        display: flex;
+        gap: 0.4rem;
+
+        > input {
+            flex: 1;
+            min-width: 0;
+            padding: 0.35rem 0.6rem;
+        }
+
+        > button {
+            padding-inline: 0.8rem;
+        }
+    }
+
+    > .results {
+        position: absolute;
+        z-index: 5;
+        inset-inline: 0;
+        top: calc(100% + 0.2rem);
+        max-height: 50dvh;
+        overflow: auto;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-box);
+        background: var(--color-board);
+
+        > a {
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+            min-height: 2.5rem;
+            padding: 0.25rem 0.6rem;
+            color: var(--color-text);
+
+            &:hover, &:focus-visible {
+                background: var(--color-board-close);
+            }
+
+            > img {
+                width: 2rem;
+                height: 2rem;
+                object-fit: cover;
+                flex: none;
+            }
+
+            > span {
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+        }
+
+        > p {
+            margin: 0;
+            padding: 0.6rem;
+        }
+    }
+}
