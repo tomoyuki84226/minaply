@@ -92,10 +92,10 @@
             }
         }
 
-        img {
+        .avatar {
+            --avatar-initial-size: 1.5rem;
             width: 3rem;
             height: 3rem;
-            object-fit: cover;
             flex: none;
         }
 

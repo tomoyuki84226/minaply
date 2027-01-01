@@ -5,6 +5,7 @@ import { responseMessage } from '../lib/response';
 import useDocumentTitle from '../lib/useDocumentTitle';
 import FeedList, { type UpdateFeedItems } from '../components/FeedList';
 import RatingStars from '../components/RatingStars';
+import UserAvatar from '../components/UserAvatar';
 import useAttachmentThumbnailPolling from '../lib/useAttachmentThumbnailPolling';
 import type { FeedItem } from '../types/link-card';
 
@@ -97,7 +98,8 @@ function Results({ query, type, page, cacheKey }: {
                     {data.items.map(item => (
                         <li key={item.id}>
                             <Link to={`/${type}/${encodeURIComponent(item.id)}`}>
-                                {item.image_url && <img src={item.image_url} alt="" loading="lazy" />}
+                                <UserAvatar className="avatar" loading="lazy"
+                                    user={{ user_id: item.id, display_name: item.title, avatar_url: item.image_url }} />
                                 <div>
                                     <strong>{item.title}</strong>
                                     {item.description && <p>{item.description}</p>}
