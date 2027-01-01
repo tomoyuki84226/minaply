@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Outlet, Link, useLocation } from 'react-router-dom';
 import { responseMessage } from '../../lib/response';
 import type { CurrentUser } from '../../types/user';
@@ -12,10 +12,26 @@ export type DefaultLayoutContext = {
 
 export default function DefaultLayout() {
     const location = useLocation();
+    const headerRef = useRef<HTMLElement>(null);
     const [user, setUser] = useState<CurrentUser | null>(null);
     const updateCurrentUser = (updatedUser: Partial<CurrentUser>) => {
         setUser((currentUser) => currentUser ? { ...currentUser, ...updatedUser } : currentUser);
     };
+
+    useLayoutEffect(() => {
+        const header = headerRef.current;
+        if (!header) return;
+
+        const root = document.documentElement;
+        const updateHeight = () => root.style.setProperty('--site-header-height', `${header.offsetHeight}px`);
+        updateHeight();
+        const observer = new ResizeObserver(updateHeight);
+        observer.observe(header, { box: 'border-box' });
+        return () => {
+            observer.disconnect();
+            root.style.removeProperty('--site-header-height');
+        };
+    }, []);
 
     useEffect(() => {
         const controller = new AbortController();
@@ -42,7 +58,7 @@ export default function DefaultLayout() {
     return (
         <>
             <div className="default-layout">
-                <header className="site-header">
+                <header ref={headerRef} className="site-header">
                     <h1><Link to="/">minaply</Link></h1>
                     <CardSearch key={location.key} historyKey={location.key} canRegister={user !== null} />
                 </header>
