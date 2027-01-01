@@ -9,13 +9,18 @@ class LinkCard extends Model
 {
     protected $fillable = [
         'url_hash',
-        'url',
         'domain',
+        'path',
         'title',
         'description',
         'image_url',
         'image_path',
     ];
+
+    public function getUrlAttribute(): string
+    {
+        return 'https://'.$this->domain.'/'.$this->path;
+    }
 
     public function getRouteKeyName(): string
     {

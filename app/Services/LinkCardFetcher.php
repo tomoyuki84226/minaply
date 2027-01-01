@@ -130,7 +130,6 @@ class LinkCardFetcher
     {
         $address = $this->assertPublicUrl($url);
         $host = (string) parse_url($url, PHP_URL_HOST);
-        $port = (int) (parse_url($url, PHP_URL_PORT) ?: (parse_url($url, PHP_URL_SCHEME) === 'https' ? 443 : 80));
         $resolvedAddress = str_contains($address, ':') ? "[$address]" : $address;
 
         return Http::withHeaders([
@@ -139,7 +138,7 @@ class LinkCardFetcher
         ])->withOptions([
             'allow_redirects' => false,
             'version' => 2.0,
-            'curl' => [CURLOPT_RESOLVE => ["$host:$port:$resolvedAddress"]],
+            'curl' => [CURLOPT_RESOLVE => ["$host:443:$resolvedAddress"]],
         ])->connectTimeout(5)
             ->timeout($timeout)
             ->get($url);
@@ -441,19 +440,21 @@ class LinkCardFetcher
         $url = trim($url);
         $parts = parse_url($url);
 
-        if ($parts === false || ! isset($parts['scheme'], $parts['host']) || ! in_array(strtolower($parts['scheme']), ['http', 'https'], true)) {
-            throw ValidationException::withMessages(['url' => 'httpまたはhttpsのURLを入力してください。']);
+        if ($parts === false || ! isset($parts['scheme'], $parts['host']) || strtolower($parts['scheme']) !== 'https') {
+            throw ValidationException::withMessages(['url' => 'HTTPSのURLを入力してください。']);
+        }
+
+        if (($parts['port'] ?? 443) !== 443) {
+            throw ValidationException::withMessages(['url' => 'HTTPSのポートは443を指定してください。']);
         }
 
         if (isset($parts['user']) || isset($parts['pass'])) {
             throw ValidationException::withMessages(['url' => '認証情報を含むURLは使用できません。']);
         }
 
-        $parts['scheme'] = strtolower($parts['scheme']);
-        $parts['host'] = strtolower($parts['host']);
-        unset($parts['fragment']);
+        $normalized = 'https://'.strtolower($parts['host']).($parts['path'] ?? '/');
 
-        return $this->buildUrl($parts);
+        return isset($parts['query']) ? $normalized.'?'.$parts['query'] : $normalized;
     }
 
     private function assertPublicUrl(string $url): string
@@ -542,14 +543,4 @@ class LinkCardFetcher
         return $query === null ? $resolved : $resolved.'?'.$query;
     }
 
-    /** @param array<string, mixed> $parts */
-    private function buildUrl(array $parts): string
-    {
-        $url = $parts['scheme'].'://'.$parts['host'];
-        $url .= isset($parts['port']) ? ':'.$parts['port'] : '';
-        $url .= $parts['path'] ?? '/';
-        $url .= isset($parts['query']) ? '?'.$parts['query'] : '';
-
-        return $url;
-    }
 }

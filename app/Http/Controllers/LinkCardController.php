@@ -15,7 +15,7 @@ class LinkCardController extends Controller
     public function index(): JsonResponse
     {
         $cards = LinkCard::query()
-            ->select(['id', 'url_hash', 'url', 'domain', 'title', 'description', 'image_url', 'image_path', 'created_at'])
+            ->select(['id', 'url_hash', 'domain', 'path', 'title', 'description', 'image_url', 'image_path', 'created_at'])
             ->latest()
             ->limit(50)
             ->get();
@@ -49,7 +49,7 @@ class LinkCardController extends Controller
 
         if ($knownCardId !== null) {
             $knownCard = LinkCard::query()
-                ->select(['id', 'url_hash', 'url', 'domain', 'title', 'description', 'image_url', 'image_path', 'created_at'])
+                ->select(['id', 'url_hash', 'domain', 'path', 'title', 'description', 'image_url', 'image_path', 'created_at'])
                 ->findOrFail($knownCardId);
 
             return response()->json($this->cardResponse($knownCard));
@@ -57,7 +57,7 @@ class LinkCardController extends Controller
 
         $metadata = $fetcher->fetch($inputUrl);
         $existingCard = LinkCard::query()
-            ->select(['id', 'url_hash', 'url', 'domain', 'title', 'description', 'image_url', 'image_path', 'created_at'])
+            ->select(['id', 'url_hash', 'domain', 'path', 'title', 'description', 'image_url', 'image_path', 'created_at'])
             ->where('url_hash', $metadata['url_hash'])
             ->first();
 
@@ -83,11 +83,14 @@ class LinkCardController extends Controller
         }
 
         $card = db_transaction(function (string $connection) use ($imagePath, $metadata, $sourceId): LinkCard {
+            $parts = parse_url($metadata['url']);
+            $path = substr($parts['path'] ?? '/', 1);
+
             $card = LinkCard::on($connection)->firstOrCreate(
                 ['url_hash' => $metadata['url_hash']],
                 [
-                    'url' => $metadata['url'],
                     'domain' => $metadata['domain'],
+                    'path' => $path.(isset($parts['query']) ? '?'.$parts['query'] : ''),
                     'title' => $metadata['title'],
                     'description' => $metadata['description'],
                     'image_url' => $metadata['image_url'],

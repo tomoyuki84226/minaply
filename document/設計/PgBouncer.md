@@ -80,6 +80,12 @@ Vagrant環境の初期値は次の考え方とする。
 
 ## 確認方法
 
+カラムの追加・削除などでクエリの結果列が変わる場合は、DDLのコミット後にVagrant内で次のコマンドを実行する。PgBouncerが対象DBのサーバー接続をトランザクション終了後に張り直し、変更前のprepared statementを破棄する。その後、変更したテーブルを読むAPIから取得できることを確認する。
+
+```bash
+psql -h 127.0.0.1 -p 6432 -U postgres pgbouncer -c 'RECONNECT minaply'
+```
+
 通常接続と直接接続がそれぞれ期待するポートを使用することを確認する。
 
 ```bash

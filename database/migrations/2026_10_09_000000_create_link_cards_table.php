@@ -12,8 +12,8 @@ return new class extends Migration
         Schema::create('link_cards', function (Blueprint $table) {
             $table->id();
             $table->char('url_hash', 64)->unique();
-            $table->string('url', 2048);
             $table->string('domain', 253)->index();
+            $table->string('path', 2048);
             $table->text('title')->nullable();
             $table->text('description')->nullable();
             $table->string('image_url', 2048)->nullable();

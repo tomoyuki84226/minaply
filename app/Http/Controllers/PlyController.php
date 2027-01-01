@@ -35,7 +35,7 @@ class PlyController extends Controller
         /** @var User|null $currentUser */
         $currentUser = $request->user();
         $relations = [
-            'card:id,url_hash,url,domain,title,description,image_path,created_at',
+            'card:id,url_hash,domain,path,title,description,image_path,created_at',
             'user:id,user_id,display_name,avatar_url',
             'attachments:id,attachment_id,ply_id,media_type,path,thumbnail_path,mime_type,size,width,height,duration_ms,status',
         ];
@@ -138,7 +138,7 @@ class PlyController extends Controller
         $currentUser = $request->user();
         abort_if($ply->trashed() && ! Gate::allows('moderate'), 404);
         $plyRelations = [
-            'card:id,url_hash,url,domain,title,description,image_path,created_at',
+            'card:id,url_hash,domain,path,title,description,image_path,created_at',
             'user:id,user_id,display_name,avatar_url',
             'attachments:id,attachment_id,ply_id,media_type,path,thumbnail_path,mime_type,size,width,height,duration_ms,status',
         ];

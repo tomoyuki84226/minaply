@@ -40,7 +40,7 @@ class LinkCardApiTest extends TestCase
         Http::fake([
             'https://93.184.216.34/article' => Http::response(<<<'HTML'
                 <html><head>
-                <meta property="og:url" content="https://93.184.216.34/canonical">
+                <meta property="og:url" content="https://93.184.216.34:443/canonical?q=1">
                 <meta property="og:title" content="OG title">
                 <meta name="twitter:title" content="Twitter title">
                 <title>HTML title</title>
@@ -56,10 +56,11 @@ class LinkCardApiTest extends TestCase
             'url' => 'https://93.184.216.34/article#fragment',
         ]);
 
-        $cardId = hash('sha256', 'https://93.184.216.34/canonical');
+        $cardId = hash('sha256', 'https://93.184.216.34/canonical?q=1');
         $response->assertCreated()
             ->assertJsonPath('id', $cardId)
             ->assertJsonPath('domain', '93.184.216.34')
+            ->assertJsonPath('url', 'https://93.184.216.34/canonical?q=1')
             ->assertJsonPath('title', 'OG title')
             ->assertJsonPath('description', 'Twitter description');
         $this->assertStringEndsWith("/storage/link-cards/$cardId.webp", $response->json('image_url'));
@@ -67,7 +68,8 @@ class LinkCardApiTest extends TestCase
         $this->assertSame('image/webp', Storage::disk('public')->mimeType("link-cards/$cardId.webp"));
         $this->assertDatabaseHas('link_cards', [
             'url_hash' => $cardId,
-            'url' => 'https://93.184.216.34/canonical',
+            'domain' => '93.184.216.34',
+            'path' => 'canonical?q=1',
             'title' => 'OG title',
             'image_url' => 'https://93.184.216.34/card.png',
             'image_path' => "link-cards/$cardId.webp",
@@ -77,7 +79,7 @@ class LinkCardApiTest extends TestCase
             'url' => 'https://93.184.216.34/article#another-fragment',
         ])->assertOk()->assertJsonPath('id', $cardId);
         $this->actingAs($user)->postJson(route('api.cards.store'), [
-            'url' => 'https://93.184.216.34/canonical',
+            'url' => 'https://93.184.216.34/canonical?q=1',
         ])->assertOk()->assertJsonPath('id', $cardId);
         Http::assertSentCount(2);
 
@@ -220,7 +222,7 @@ class LinkCardApiTest extends TestCase
         $this->assertStringEndsWith("/storage/link-cards/$cardId.webp", $response->json('image_url'));
         $this->assertDatabaseHas('link_cards', [
             'url_hash' => $cardId,
-            'url' => 'https://93.184.216.35/destination',
+            'path' => 'destination',
             'domain' => '93.184.216.35',
             'title' => 'Source title',
             'description' => 'Source description',
@@ -391,15 +393,17 @@ class LinkCardApiTest extends TestCase
             ->assertJsonPath('image_url', fn (string $url): bool => str_ends_with($url, '.webp'));
     }
 
-    public function test_local_network_url_is_rejected_without_requesting_it(): void
+    public function test_disallowed_card_urls_are_rejected_without_requesting_them(): void
     {
         Http::fake();
         $user = User::factory()->create();
 
-        $this->actingAs($user)
-            ->postJson(route('api.cards.store'), ['url' => 'http://127.0.0.1/private'])
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors('url');
+        foreach (['http://93.184.216.34/', 'https://93.184.216.34:8443/', 'https://127.0.0.1/private'] as $url) {
+            $this->actingAs($user)
+                ->postJson(route('api.cards.store'), ['url' => $url])
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors('url');
+        }
 
         Http::assertNothingSent();
     }
@@ -409,7 +413,7 @@ class LinkCardApiTest extends TestCase
         $user = User::factory()->create();
         $card = LinkCard::query()->create([
             'url_hash' => str_repeat('a', 64),
-            'url' => 'https://example.com/article',
+            'path' => 'article',
             'domain' => 'example.com',
             'description' => 'Description',
         ]);
@@ -441,7 +445,7 @@ class LinkCardApiTest extends TestCase
     {
         $card = LinkCard::query()->create([
             'url_hash' => str_repeat('b', 64),
-            'url' => 'https://example.com/independent',
+            'path' => 'independent',
             'domain' => 'example.com',
             'description' => 'Card',
         ]);
@@ -474,7 +478,7 @@ class LinkCardApiTest extends TestCase
         $user = User::factory()->create();
         $card = LinkCard::query()->create([
             'url_hash' => str_repeat('e', 64),
-            'url' => 'https://example.com/zero-rating',
+            'path' => 'zero-rating',
             'domain' => 'example.com',
             'description' => 'Zero rating card',
         ]);
@@ -504,7 +508,7 @@ class LinkCardApiTest extends TestCase
         $user = User::factory()->create();
         $card = LinkCard::query()->create([
             'url_hash' => str_repeat('p', 64),
-            'url' => 'https://example.com/paginated-plys',
+            'path' => 'paginated-plys',
             'domain' => 'example.com',
             'description' => 'Paginated plys',
         ]);
@@ -551,7 +555,7 @@ class LinkCardApiTest extends TestCase
         $user = User::factory()->create();
         $card = LinkCard::query()->create([
             'url_hash' => str_repeat('b', 64),
-            'url' => 'https://example.com/article',
+            'path' => 'article',
             'domain' => 'example.com',
             'image_url' => 'https://example.com/card.png',
         ]);
@@ -587,7 +591,7 @@ class LinkCardApiTest extends TestCase
         $user = User::factory()->create();
         $card = LinkCard::query()->create([
             'url_hash' => str_repeat('7', 64),
-            'url' => 'https://example.com/comment-attachments',
+            'path' => 'comment-attachments',
             'domain' => 'example.com',
             'description' => 'Comment attachment card',
         ]);
@@ -630,7 +634,7 @@ class LinkCardApiTest extends TestCase
         $user = User::factory()->create();
         $card = LinkCard::query()->create([
             'url_hash' => str_repeat('8', 64),
-            'url' => 'https://example.com/thumbnail',
+            'path' => 'thumbnail',
             'domain' => 'example.com',
             'description' => 'Thumbnail card',
         ]);
@@ -678,7 +682,7 @@ class LinkCardApiTest extends TestCase
             $user = User::factory()->create();
             $card = LinkCard::query()->create([
                 'url_hash' => str_repeat('5', 64),
-                'url' => 'https://example.com/large-transparent-image',
+                'path' => 'large-transparent-image',
                 'domain' => 'example.com',
                 'description' => 'Large transparent image card',
             ]);
@@ -724,7 +728,7 @@ class LinkCardApiTest extends TestCase
             $user = User::factory()->create();
             $card = LinkCard::query()->create([
                 'url_hash' => str_repeat('6', 64),
-                'url' => 'https://example.com/video-thumbnail',
+                'path' => 'video-thumbnail',
                 'domain' => 'example.com',
                 'description' => 'Video thumbnail card',
             ]);
@@ -755,7 +759,7 @@ class LinkCardApiTest extends TestCase
         $secondUser = User::factory()->create(['display_name' => 'Second User']);
         $card = LinkCard::query()->create([
             'url_hash' => str_repeat('d', 64),
-            'url' => 'https://example.com/feed',
+            'path' => 'feed',
             'domain' => 'example.com',
             'title' => 'Feed title',
             'description' => 'Feed card',
@@ -788,7 +792,7 @@ class LinkCardApiTest extends TestCase
         $commentUser = User::factory()->create(['display_name' => 'Comment User']);
         $card = LinkCard::query()->create([
             'url_hash' => str_repeat('f', 64),
-            'url' => 'https://example.com/ply-detail',
+            'path' => 'ply-detail',
             'domain' => 'example.com',
             'title' => 'Ply detail title',
             'description' => 'Ply detail card',
@@ -820,7 +824,7 @@ class LinkCardApiTest extends TestCase
         $user = User::factory()->create();
         $card = LinkCard::query()->create([
             'url_hash' => str_repeat('q', 64),
-            'url' => 'https://example.com/paginated-comments',
+            'path' => 'paginated-comments',
             'domain' => 'example.com',
             'description' => 'Paginated comments',
         ]);
@@ -865,7 +869,7 @@ class LinkCardApiTest extends TestCase
         $secondUser = User::factory()->create();
         $card = LinkCard::query()->create([
             'url_hash' => str_repeat('4', 64),
-            'url' => 'https://example.com/reactions',
+            'path' => 'reactions',
             'domain' => 'example.com',
             'description' => 'Reaction card',
         ]);
@@ -921,7 +925,7 @@ class LinkCardApiTest extends TestCase
         $user = User::factory()->create();
         $card = LinkCard::query()->create([
             'url_hash' => str_repeat('9', 64),
-            'url' => 'https://example.com/request-context',
+            'path' => 'request-context',
             'domain' => 'example.com',
             'description' => 'Request context card',
         ]);
@@ -966,7 +970,7 @@ class LinkCardApiTest extends TestCase
         $moderator->moderatorMembership()->create();
         $card = LinkCard::query()->create([
             'url_hash' => str_repeat('d', 64),
-            'url' => 'https://example.com/delete-content',
+            'path' => 'delete-content',
             'domain' => 'example.com',
             'description' => 'Delete content',
         ]);
@@ -1012,7 +1016,7 @@ class LinkCardApiTest extends TestCase
         $owner = User::factory()->create();
         $card = LinkCard::query()->create([
             'url_hash' => str_repeat('e', 64),
-            'url' => 'https://example.com/delete-attachment',
+            'path' => 'delete-attachment',
             'domain' => 'example.com',
             'description' => 'Delete attachment',
         ]);
@@ -1052,7 +1056,7 @@ class LinkCardApiTest extends TestCase
     {
         $card = LinkCard::query()->create([
             'url_hash' => str_repeat('c', 64),
-            'url' => 'https://example.com/article',
+            'path' => 'article',
             'domain' => 'example.com',
             'description' => 'Description',
         ]);

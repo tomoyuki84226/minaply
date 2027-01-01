@@ -14,7 +14,7 @@ class StoreLinkCardRequest extends FormRequest
     /** @return array<string, list<string>> */
     public function rules(): array
     {
-        return ['url' => ['required', 'url:http,https', 'max:2048']];
+        return ['url' => ['required', 'url:https', 'max:2048']];
     }
 
     /** @return array<string, string> */
@@ -22,7 +22,7 @@ class StoreLinkCardRequest extends FormRequest
     {
         return [
             'url.required' => 'URLを入力してください。',
-            'url.url' => 'httpまたはhttpsのURLを入力してください。',
+            'url.url' => 'HTTPSのURLを入力してください。',
             'url.max' => 'URLは2048文字以内で入力してください。',
         ];
     }
