@@ -46,6 +46,17 @@
     .identity {
         margin-left: 10em;
     }
+    @media (max-width: 30rem) {
+        .avatar-button {
+            float:none;
+            margin: 1rem auto;
+            display: block;
+        }
+        .identity {
+            margin-left: 0;
+            text-align: center;
+        }
+    }
     .edit {
         position: absolute;
         top: var(--radius-box);

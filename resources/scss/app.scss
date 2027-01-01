@@ -95,6 +95,22 @@ h1{
     }    
 }
 
+section{
+    h2 {
+        margin-top: 0;
+
+    }
+}
+
+@media (max-width: 30rem) {
+    h1{
+        font-size: 110%;
+    }
+    h2 {
+        font-size: 100%;
+    }
+}
+
 a {
     text-decoration: none;
 }

@@ -23,7 +23,7 @@ export default function DefaultLayout() {
         if (!header) return;
 
         const root = document.documentElement;
-        const updateHeight = () => root.style.setProperty('--site-header-height', `${header.offsetHeight}px`);
+        const updateHeight = () => root.style.setProperty('--site-header-height', `${header.offsetHeight + header.offsetHeight * 0.3 }px`);
         updateHeight();
         const observer = new ResizeObserver(updateHeight);
         observer.observe(header, { box: 'border-box' });
