@@ -72,6 +72,10 @@ return new class extends Migration
             $table->index(['link_card_id', 'deleted_at', 'created_at']);
         });
 
+        if (DB::getDriverName() === 'pgsql') {
+            DB::statement('CREATE INDEX plys_body_fulltext ON plys USING pgroonga (body)');
+        }
+
         Schema::create('ply_attachments', function (Blueprint $table) {
             $table->id();
             $table->char('attachment_id', 22)->unique();

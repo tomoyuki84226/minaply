@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -20,6 +21,11 @@ return new class extends Migration
             $table->enum('status', ['active', 'suspended', 'deleted'])->default('active');
             $table->timestamps();
         });
+
+        if (DB::getDriverName() === 'pgsql') {
+            DB::statement('CREATE EXTENSION IF NOT EXISTS pgroonga');
+            DB::statement('CREATE INDEX users_profile_fulltext ON users USING pgroonga ((display_name::text), (bio::text))');
+        }
 
         Schema::create('auth_accounts', function (Blueprint $table) {
             $table->id();

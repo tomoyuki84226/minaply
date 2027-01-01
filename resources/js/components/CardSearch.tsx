@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import csrfToken from '../lib/csrfToken';
 import { cacheData, deleteCachedData, getCachedData } from '../lib/dataCache';
 import { responseMessage } from '../lib/response';
@@ -8,11 +8,15 @@ import type { LinkCard } from '../types/link-card';
 
 type SearchResult = { query: string; cards: LinkCard[] };
 const suggestionDelayMs = 350;
+const urlPattern = /^[a-z][a-z0-9+.-]*:\/\//i;
 
 export default function CardSearch({ historyKey, canRegister }: { historyKey: string; canRegister: boolean }) {
     const cacheKey = `card-search:${historyKey}`;
+    const navigate = useNavigate();
+    const location = useLocation();
     const [result, setResult] = useState(() => getCachedData<SearchResult>(cacheKey));
-    const [query, setQuery] = useState(result?.query ?? '');
+    const [query, setQuery] = useState(() => result?.query
+        ?? (location.pathname === '/search' ? new URLSearchParams(location.search).get('q') : '') ?? '');
     const [error, setError] = useState('');
     const [busy, setBusy] = useState(false);
     const [open, setOpen] = useState(false);
@@ -36,8 +40,7 @@ export default function CardSearch({ historyKey, canRegister }: { historyKey: st
     }, [open]);
 
     async function search(value: string, submitted: boolean) {
-        const isUrl = /^[a-z][a-z0-9+.-]*:\/\//i.test(value);
-        const register = submitted && isUrl && canRegister;
+        const register = submitted && urlPattern.test(value) && canRegister;
         const controller = new AbortController();
         request.current = controller;
         setBusy(submitted);
@@ -93,11 +96,19 @@ export default function CardSearch({ historyKey, canRegister }: { historyKey: st
         const value = query.trim();
         if (!value || busy || composing.current) return;
         cancelSearch();
+        if (!urlPattern.test(value)) {
+            const params = new URLSearchParams({ q: value });
+            if (result?.query === value && result.cards.length === 0) {
+                params.set('type', 'ply');
+            }
+            navigate(`/search?${params}`);
+            return;
+        }
         setOpen(true);
         void search(value, true);
     }
 
-    const missingUrl = result?.cards.length === 0 && /^https:\/\//i.test(result.query);
+    const showLoginHint = !canRegister && result?.cards.length === 0 && /^https:\/\//i.test(result.query);
     return (
         <div className="card-search" ref={container}
             onBlur={(event) => {
@@ -122,7 +133,7 @@ export default function CardSearch({ historyKey, canRegister }: { historyKey: st
                 }
             }}>
             <form role="search" onSubmit={submit}>
-                <input ref={input} type="search" aria-label="カードを検索" placeholder="URL、ドメイン、タイトル" required
+                <input ref={input} type="search" aria-label="サイト内検索" placeholder="URLまたはキーワード" required
                     maxLength={2048} value={query} onFocus={() => setOpen(true)} onClick={() => setOpen(true)}
                     onCompositionStart={() => { composing.current = true; cancelSearch(); setBusy(false); }}
                     onCompositionEnd={(event) => {
@@ -133,10 +144,8 @@ export default function CardSearch({ historyKey, canRegister }: { historyKey: st
                 <button type="submit" disabled={busy || !query.trim()}>{busy ? '検索中…' : '検索'}</button>
             </form>
             {error && <p className="field-error">{error}</p>}
-            {open && result && result.query === query.trim() && !(missingUrl && canRegister) && <div className="results" aria-label="検索結果" aria-live="polite">
-                {result.cards.length === 0 && <p>{missingUrl
-                    ? '未登録のURLです。ログインするとカードを取得できます。'
-                    : '該当するカードはありません。'}</p>}
+            {open && result && result.query === query.trim() && (result.cards.length > 0 || showLoginHint) && <div className="results" aria-label="検索結果" aria-live="polite">
+                {showLoginHint && <p>未登録のURLです。ログインするとカードを取得できます。</p>}
                 {result.cards.map(card => (
                     <Link key={card.id} to={`/card/${card.id}`}>
                         {card.image_url && <img src={card.image_url} alt="" loading="lazy" />}

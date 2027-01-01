@@ -5,11 +5,11 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreLinkCardRequest;
 use App\Models\LinkCard;
 use App\Models\LinkCardSource;
+use App\Services\KeywordSearch;
 use App\Services\LinkCardFetcher;
 use App\Services\LinkCardImageStorage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 class LinkCardController extends Controller
@@ -27,22 +27,7 @@ class LinkCardController extends Controller
 
         $cards = LinkCard::query()->select(self::CARD_COLUMNS);
         if ($query !== null) {
-            $terms = preg_split('/\s+/u', $query, -1, PREG_SPLIT_NO_EMPTY);
-            if (!$terms) {
-                return response()->json(['cards' => []]);
-            }
-            $postgres = DB::getDriverName() === 'pgsql';
-            foreach (array_unique($terms) as $term) {
-                $pattern = '%'.strtr(strtolower($term), ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
-                $cards->where(function ($match) use ($term, $pattern, $postgres) {
-                    $match->whereRaw("lower(domain) LIKE ? ESCAPE '!'", [$pattern]);
-                    if ($postgres) {
-                        $match->orWhereRaw('title &@ ?', [$term]);
-                    } else {
-                        $match->orWhereRaw("lower(title) LIKE ? ESCAPE '!'", [$pattern]);
-                    }
-                });
-            }
+            KeywordSearch::filter($cards, $query, ['domain', 'title']);
         }
         $cards = $cards->latest()->orderByDesc('id')->limit($query === null ? 50 : 20)->get();
 

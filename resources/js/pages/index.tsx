@@ -1,20 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigationType, useOutletContext } from 'react-router-dom';
-import LinkCardView from '../components/LinkCardView';
-import PlyView from '../components/PlyView';
-import type { DefaultLayoutContext } from '../components/Layout/DefaultLayout';
+import { useNavigationType } from 'react-router-dom';
+import FeedList, { type UpdateFeedItems } from '../components/FeedList';
 import { cacheData, getCachedData } from '../lib/dataCache';
 import { responseMessage } from '../lib/response';
 import useAttachmentThumbnailPolling from '../lib/useAttachmentThumbnailPolling';
 import useInfiniteScroll from '../lib/useInfiniteScroll';
-import type { CursorPage, FeedItem, ReactionSummary } from '../types/link-card';
+import type { CursorPage, FeedItem } from '../types/link-card';
 
 const feedCacheKey = 'feed';
 type FeedResponse = CursorPage & { items: FeedItem[] };
 const emptyFeed: FeedResponse = { items: [], next_cursor: null, has_more: false };
 
 export default function HomePage() {
-    const { currentUser } = useOutletContext<DefaultLayoutContext>();
     const navigationType = useNavigationType();
     const shouldRestoreCache = navigationType === 'POP';
     const [feed, setFeed] = useState<FeedResponse>(() => (
@@ -96,39 +93,9 @@ export default function HomePage() {
     const requestMore = useCallback(() => void loadMore(), [loadMore]);
     const sentinelRef = useInfiniteScroll(requestMore, feed.has_more && !isLoadingMore);
 
-    const updatePlyReaction = (plyId: string, reactions: ReactionSummary) => {
-        setFeed((current) => {
-            const updated = {
-                ...current,
-                items: current.items.map((item) => item.ply.id === plyId
-                    ? { ...item, ply: { ...item.ply, reactions } }
-                    : item),
-            };
-            cacheData(feedCacheKey, updated);
-
-            return updated;
-        });
-    };
-
-    const updateDeletedPly = (plyId: string) => {
-        setFeed((current) => {
-            const updated = {
-                ...current,
-                items: currentUser?.is_moderator
-                    ? current.items.map((item) => item.ply.id === plyId
-                        ? { ...item, ply: { ...item.ply, deleted: true, is_owner: false, attachments: [], reactions: { good: 0, bad: 0, current: null } } }
-                        : item)
-                    : current.items.filter((item) => item.ply.id !== plyId),
-            };
-            cacheData(feedCacheKey, updated);
-            return updated;
-        });
-    };
-
-    const removePlyAttachments = (plyId: string, attachmentIds: string[]) => {
-        setFeed((current) => {
-            const removed = new Set(attachmentIds);
-            const updated = { ...current, items: current.items.map((item) => item.ply.id === plyId ? { ...item, ply: { ...item.ply, attachments: item.ply.attachments.filter((attachment) => !removed.has(attachment.id)) } } : item) };
+    const updateItems: UpdateFeedItems = update => {
+        setFeed(current => {
+            const updated = { ...current, items: update(current.items) };
             cacheData(feedCacheKey, updated);
             return updated;
         });
@@ -139,22 +106,7 @@ export default function HomePage() {
             <section className="timeline" aria-labelledby="timeline-title">
                 <h2 id="timeline-title">新着ply</h2>
                 {feed.items.length === 0 ? <p>まだplyはありません。</p> : (
-                    <div className="feed-list">
-                        {feed.items.map((item) => (
-                            <article key={item.ply.id} className="feed-item">
-                                <LinkCardView card={item.card} compact to={`/card/${encodeURIComponent(item.card.id)}`} />
-                                <PlyView
-                                    ply={item.ply}
-                                    to={`/ply/${encodeURIComponent(item.ply.id)}`}
-                                    canReact={currentUser !== null}
-                                    canModerate={currentUser?.is_moderator === true}
-                                    onReactionChanged={(reactions) => updatePlyReaction(item.ply.id, reactions)}
-                                    onDeleted={() => updateDeletedPly(item.ply.id)}
-                                    onAttachmentsDeleted={(ids) => removePlyAttachments(item.ply.id, ids)}
-                                />
-                            </article>
-                        ))}
-                    </div>
+                    <FeedList items={feed.items} onChange={updateItems} />
                 )}
                 {feed.has_more && (
                     <p ref={sentinelRef} className="pagination-status" aria-live="polite">

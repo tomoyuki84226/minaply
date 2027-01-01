@@ -1,0 +1,22 @@
+.feed-list {
+    display: grid;
+    gap: 1rem;
+
+    .feed-item {
+        overflow: hidden;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-box);
+        background: var(--color-board);
+
+        > .link-card-view,
+        > .ply-view {
+            border: 0;
+            border-radius: 0;
+        }
+
+        > .link-card-view {
+            border-bottom: 1px solid var(--color-border);
+            background: var(--color-board-close);
+        }
+    }
+}

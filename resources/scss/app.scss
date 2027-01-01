@@ -7,6 +7,7 @@
 @use 'components/link-card-view';
 @use 'components/text-link-cards';
 @use 'components/ply-view';
+@use 'components/feed-list';
 @use 'components/rating-stars';
 @use 'components/rating-breakdown';
 @use 'components/ply-form';
@@ -16,6 +17,7 @@
 @use 'components/attachment-picker';
 @use 'components/media-attachments';
 @use 'pages/home';
+@use 'pages/search';
 @use 'pages/profile';
 @use 'pages/card';
 @use 'pages/ply';

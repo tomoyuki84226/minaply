@@ -7,6 +7,7 @@ use App\Http\Controllers\OAuthAccountController;
 use App\Http\Controllers\OAuthLoginController;
 use App\Http\Controllers\PlyCommentController;
 use App\Http\Controllers\PlyController;
+use App\Http\Controllers\SearchController;
 use App\Http\Controllers\UserProfileController;
 use Illuminate\Support\Facades\Route;
 
@@ -43,6 +44,7 @@ Route::delete('/oauth/accounts/{provider}', [OAuthAccountController::class, 'des
     ->name('api.oauth.accounts.destroy');
 
 Route::get('/cards', [LinkCardController::class, 'index'])->name('api.cards.index');
+Route::get('/search', SearchController::class)->name('api.search');
 Route::get('/feed', [PlyController::class, 'feed'])->name('api.feed.index');
 Route::get('/cards/{linkCard}', [LinkCardController::class, 'show'])->name('api.cards.show');
 Route::get('/cards/{linkCard}/plys', [PlyController::class, 'index'])
