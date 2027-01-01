@@ -25,6 +25,7 @@ return new class extends Migration
 
         if (DB::getDriverName() === 'pgsql') {
             DB::statement('CREATE EXTENSION IF NOT EXISTS pgroonga');
+            DB::statement('CREATE INDEX link_cards_domain_fulltext ON link_cards USING pgroonga (lower(domain) pgroonga_text_full_text_search_ops_v2)');
             DB::statement('CREATE INDEX link_cards_title_fulltext ON link_cards USING pgroonga (title)');
         }
 
