@@ -1,8 +1,10 @@
 .ply-page {
-    display: grid;
+    display: flex;
+    flex-direction: column;
     gap: 1.5rem;
     width: min(94%, 58rem);
     margin-inline: auto;
+    overflow-wrap: anywhere;
     padding-block: 2rem 7rem;
 
     > h1 {
@@ -22,7 +24,8 @@
 
     > .comment-entry,
     > .comment-list {
-        display: grid;
+        display: flex;
+        flex-direction: column;
         gap: 1rem;
     }
 }

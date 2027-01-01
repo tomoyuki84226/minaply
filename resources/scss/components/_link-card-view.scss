@@ -40,8 +40,8 @@
     &.compact {
         > .card-link {
             display: grid;
-            grid-template-columns: 7rem minmax(0, 1fr);
-            grid-template-rows: 7rem;
+            grid-template-columns: 6rem minmax(0, 1fr);
+            grid-template-rows: 6rem;
 
             > .media {
                 position: relative;
@@ -69,7 +69,8 @@
                 }
 
                 > .description {
-                    margin-top: 1rem;
+                    margin-top: 0.5em;
+                    font-size: 80%;
                 }
             }
         }
