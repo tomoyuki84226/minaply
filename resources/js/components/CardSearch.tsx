@@ -98,6 +98,10 @@ export default function CardSearch({ historyKey, canRegister }: { historyKey: st
         cancelSearch();
         if (!urlPattern.test(value)) {
             const params = new URLSearchParams({ q: value });
+            const type = new URLSearchParams(location.search).get('type');
+            if (type){
+                params.set('type', type);
+            }
             if (result?.query === value && result.cards.length === 0) {
                 params.set('type', 'ply');
             }
