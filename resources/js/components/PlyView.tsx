@@ -106,7 +106,10 @@ export default function PlyView({ ply, to, canReact, canModerate, onReactionChan
             <TextLinkCards text={ply.body} />
             <MediaAttachments attachments={ply.attachments} isSelecting={isSelectingAttachments} selectedIds={selectedAttachmentIds} onSelectionChange={(id, selected) => setSelectedAttachmentIds((current) => { const next = new Set(current); if (selected) next.add(id); else next.delete(id); return next; })} />
             {isSelectingAttachments && <div className="attachment-delete-actions"><button type="button" disabled={selectedAttachmentIds.size === 0 || isDeleting} onClick={() => void removeAttachments()}>選択した添付ファイルを削除</button><button type="button" disabled={isDeleting} onClick={() => { setSelectedAttachmentIds(new Set()); setIsSelectingAttachments(false); }}>閉じる</button></div>}
-            <div className="meta"><ReactionButtons target="ply" targetId={ply.id} reactions={ply.reactions} canReact={canReact} onChanged={onReactionChanged} /><time dateTime={ply.created_at}>{formatDate(ply.created_at)}</time></div>
+            <div className="meta">
+                <ReactionButtons target="ply" targetId={ply.id} reactions={ply.reactions} commentCount={ply.comment_count} canReact={canReact} onChanged={onReactionChanged} />
+                <time dateTime={ply.created_at}>{formatDate(ply.created_at)}</time>
+            </div>
             {to && <Link className="detail-link" to={to} aria-label="plyの詳細とコメントを表示" />}
         </article>
     );

@@ -7,11 +7,12 @@ type ReactionButtonsProps = {
     target: 'ply' | 'comment';
     targetId: string;
     reactions: ReactionSummary;
+    commentCount?: number;
     canReact: boolean;
     onChanged: (reactions: ReactionSummary) => void;
 };
 
-export default function ReactionButtons({ target, targetId, reactions, canReact, onChanged }: ReactionButtonsProps) {
+export default function ReactionButtons({ target, targetId, reactions, commentCount = 0, canReact, onChanged }: ReactionButtonsProps) {
     const [isUpdating, setIsUpdating] = useState(false);
 
     const updateReaction = async (selected: ReactionValue) => {
@@ -64,6 +65,9 @@ export default function ReactionButtons({ target, targetId, reactions, canReact,
             >
                 <span aria-hidden="true">👎️</span> {reactions.bad}
             </button>
+            {commentCount > 0 && (
+                <span><span role="img" aria-label="コメント">💬</span>{commentCount}</span>
+            )}
         </div>
     );
 }

@@ -32,6 +32,7 @@ class PlyListing
         $plyQuery = Ply::query()
             ->select(['id', 'ply_id', 'link_card_id', 'user_id', 'body', 'created_at', 'deleted_at'])
             ->with($relations)
+            ->withCount('comments')
             ->withCount($this->reactionCountRelations())
             ->orderByDesc('created_at')
             ->orderByDesc('id');
@@ -97,6 +98,7 @@ class PlyListing
             'id' => $ply->ply_id,
             'body' => $ply->body,
             'rating' => $rating,
+            'comment_count' => (int) $ply->comments_count,
             'reactions' => $deleted ? ['good' => 0, 'bad' => 0, 'current' => null] : $this->reactionResponse($ply),
             'created_at' => $ply->created_at,
             'deleted' => $deleted,

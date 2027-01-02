@@ -40,6 +40,7 @@ export type Ply = {
     id: string;
     body: string;
     rating: number | null;
+    comment_count: number;
     reactions: ReactionSummary;
     created_at: string;
     deleted: boolean;

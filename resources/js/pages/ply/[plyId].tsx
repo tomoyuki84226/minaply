@@ -179,12 +179,16 @@ export default function PlyPage() {
     const updateComment = (commentId: string, update: (comment: PlyComment) => PlyComment | null) => {
         setData((current) => {
             if (current === null) return null;
+            let ply = current.ply;
             const comments = current.comments.flatMap((comment) => {
                 if (comment.id !== commentId) return [comment];
                 const updatedComment = update(comment);
+                if (!comment.deleted && (updatedComment === null || updatedComment.deleted)) {
+                    ply = { ...ply, comment_count: Math.max(0, ply.comment_count - 1) };
+                }
                 return updatedComment === null ? [] : [updatedComment];
             });
-            const updated = { ...current, comments };
+            const updated = { ...current, ply, comments };
             cacheData(cacheKey, updated);
             return updated;
         });
