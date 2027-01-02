@@ -42,8 +42,14 @@ export default function CardPage() {
         return await response.json() as PlysResponse;
     }, [cardId]);
 
-    const loadPlys = useCallback(async (signal?: AbortSignal) => {
-        const loaded = await fetchPlys(undefined, signal);
+    const loadPlys = useCallback(async (signal?: AbortSignal, postedId?: string) => {
+        let loaded = await fetchPlys(undefined, signal);
+        const items = [...loaded.plys];
+        while (postedId && !loaded.plys.some((ply) => ply.id === postedId) && loaded.next_cursor) {
+            loaded = await fetchPlys(loaded.next_cursor, signal);
+            items.push(...loaded.plys);
+        }
+        loaded = { ...loaded, plys: items };
         setPlyData(loaded);
         cacheData(plysCacheKey, loaded);
     }, [fetchPlys, plysCacheKey]);
@@ -221,7 +227,7 @@ export default function CardPage() {
             )}
             <div className="comment-thread">
                 {currentUser ? (
-                    <CommentComposer key={card.id} endpoint={`/api/cards/${encodeURIComponent(card.id)}/plys`} onPosted={loadPlys} />
+                    <CommentComposer key={card.id} endpoint={`/api/cards/${encodeURIComponent(card.id)}/plys`} onPosted={(id) => loadPlys(undefined, id)} />
                 ) : <p>評価やコメントをするにはログインが必要です。</p>}
                 <section className="ply-list" aria-labelledby="plys-title">
                     <h2 id="plys-title">ply</h2>

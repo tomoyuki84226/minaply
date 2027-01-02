@@ -1,10 +1,10 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import csrfToken from '../lib/csrfToken';
 import AttachmentPicker from './AttachmentPicker';
 
 type Props = {
     endpoint: string;
-    onPosted: () => Promise<void>;
+    onPosted: (id: string) => Promise<void>;
 };
 
 export default function CommentComposer({ endpoint, onPosted }: Props) {
@@ -12,6 +12,17 @@ export default function CommentComposer({ endpoint, onPosted }: Props) {
     const [posting, setPosting] = useState(false);
     const [attachments, setAttachments] = useState<File[]>([]);
     const [error, setError] = useState('');
+    const [postedId, setPostedId] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (postedId !== null) {
+            const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            document.getElementById(`thread-item-${postedId}`)?.scrollIntoView({
+                behavior: reduceMotion ? 'instant' : 'smooth',
+                block: 'center',
+            });
+        }
+    }, [postedId]);
 
     const close = () => {
         if (posting) return;
@@ -42,7 +53,13 @@ export default function CommentComposer({ endpoint, onPosted }: Props) {
             }
             setOpen(false);
             setAttachments([]);
-            await onPosted().catch(() => alert('投稿しましたが、一覧を更新できませんでした。'));
+            try {
+                const { id } = await response.json() as { id: string };
+                await onPosted(id);
+                setPostedId(id);
+            } catch {
+                alert('投稿しましたが、一覧を更新できませんでした。');
+            }
         } catch (error) {
             alert(error instanceof Error ? error.message : 'コメントを投稿できませんでした。');
         } finally {

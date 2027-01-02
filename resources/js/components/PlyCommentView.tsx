@@ -57,7 +57,7 @@ export default function PlyCommentView({ comment, canReact, canModerate, onReact
     };
 
     return (
-        <article className="ply-comment-view">
+        <article id={`thread-item-${comment.id}`} className="ply-comment-view">
             <header><Link className="user" to={`/user/${encodeURIComponent(comment.user.user_id)}`}><UserAvatar user={comment.user} className="avatar" /><span>{comment.user.display_name?.trim() || comment.user.user_id}</span></Link></header>
             {(comment.is_owner || canModerate) && <div ref={menuRef} className="content-menu"><button type="button" className="menu" aria-label="コメントメニュー" aria-expanded={isMenuOpen} onClick={() => setIsMenuOpen((open) => !open)}>⋯</button>{isMenuOpen && <div className="popup">{comment.attachments.length > 0 && <button type="button" onClick={() => { setIsMenuOpen(false); setIsSelecting(true); }}>添付ファイルを削除</button>}<button type="button" disabled={isDeleting} onClick={() => { setIsMenuOpen(false); void remove(false); }}>削除</button></div>}</div>}
             <p className="body unconfirmet"><AutoLinkText text={comment.body} /></p><TextLinkCards text={comment.body} />

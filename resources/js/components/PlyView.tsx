@@ -91,7 +91,7 @@ export default function PlyView({ ply, to, canReact, canModerate, onReactionChan
     };
 
     return (
-        <article className="ply-view">
+        <article id={`thread-item-${ply.id}`} className="ply-view">
             <header>
                 <Link className="user" to={`/user/${encodeURIComponent(ply.user.user_id)}`}><UserAvatar user={ply.user} className="avatar" /><span>{ply.user.display_name?.trim() || ply.user.user_id}</span></Link>
                 {ply.rating !== null && <RatingStars rating={ply.rating} />}

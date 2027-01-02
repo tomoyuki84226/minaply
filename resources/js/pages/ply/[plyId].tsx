@@ -41,8 +41,14 @@ export default function PlyPage() {
         return await response.json() as PlyResponse;
     }, [plyId]);
 
-    const loadPly = useCallback(async (signal?: AbortSignal) => {
-        const loaded = await fetchPly(undefined, signal);
+    const loadPly = useCallback(async (signal?: AbortSignal, postedId?: string) => {
+        let loaded = await fetchPly(undefined, signal);
+        const items = [...loaded.comments];
+        while (postedId && !loaded.comments.some((comment) => comment.id === postedId) && loaded.next_cursor) {
+            loaded = await fetchPly(loaded.next_cursor, signal);
+            items.push(...loaded.comments);
+        }
+        loaded = { ...loaded, comments: items };
         setData(loaded);
         cacheData(cacheKey, loaded);
     }, [cacheKey, fetchPly]);
@@ -218,7 +224,7 @@ export default function PlyPage() {
             />
             <div className="comment-thread">
                 {currentUser && !data.ply.deleted ? (
-                    <CommentComposer key={data.ply.id} endpoint={`/api/plys/${encodeURIComponent(data.ply.id)}/comments`} onPosted={loadPly} />
+                    <CommentComposer key={data.ply.id} endpoint={`/api/plys/${encodeURIComponent(data.ply.id)}/comments`} onPosted={(id) => loadPly(undefined, id)} />
                 ) : <p>コメントするにはログインが必要です。</p>}
                 <section className="comment-list" aria-labelledby="comments-title">
                     <h2 id="comments-title">コメント</h2>
