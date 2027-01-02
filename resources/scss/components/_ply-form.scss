@@ -1,3 +1,32 @@
+.comment-thread {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    overflow: clip;
+
+    > .ply-list,
+    > .comment-list {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+    }
+}
+
+.comment-composer {
+    position: sticky;
+    top: calc(var(--site-header-height, 0px) - 1.5rem);
+    z-index: 5;
+    display: grid;
+    max-height: calc(100dvh - var(--site-header-height, 0px));
+    padding: 1rem 0.5rem;
+    background-color: var(--color-page-background);
+    box-shadow: 0 -0.5rem 0 var(--color-page-background);
+
+    > .ply-form {
+        overflow-y: auto;
+    }
+}
+
 .ply-form,
 .ply-comment-form {
     display: grid;
@@ -14,6 +43,11 @@
 }
 
 .ply-form {
+    > .close {
+        justify-self: stretch;
+        margin-top: 0.5rem;
+    }
+
     > .drop-zone {
         display: grid;
         gap: 0.5rem;

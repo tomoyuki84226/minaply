@@ -212,35 +212,37 @@ export default function PlyPage() {
                 onDeleted={deletePly}
                 onAttachmentsDeleted={updatePlyAttachments}
             />
-            {currentUser && !data.ply.deleted ? (
-                <CommentComposer key={data.ply.id} endpoint={`/api/plys/${encodeURIComponent(data.ply.id)}/comments`} onPosted={loadPly} />
-            ) : <p>コメントするにはログインが必要です。</p>}
-            <section className="comment-list" aria-labelledby="comments-title">
-                <h2 id="comments-title">コメント</h2>
-                {data.comments.length === 0
-                    ? <p>まだコメントはありません。</p>
-                    : data.comments.map((comment) => (
-                        <PlyCommentView
-                            key={comment.id}
-                            comment={comment}
-                            canReact={currentUser !== null}
-                            canModerate={currentUser?.is_moderator === true}
-                            onReactionChanged={(reactions) => updateCommentReaction(comment.id, reactions)}
-                            onDeleted={() => updateComment(comment.id, (current) => currentUser?.is_moderator
-                                ? { ...current, deleted: true, is_owner: false, attachments: [], reactions: { good: 0, bad: 0, current: null } }
-                                : null)}
-                            onAttachmentsDeleted={(ids) => updateComment(comment.id, (current) => {
-                                const removed = new Set(ids);
-                                return { ...current, attachments: current.attachments.filter((attachment) => !removed.has(attachment.id)) };
-                            })}
-                        />
-                    ))}
-                {data.has_more && (
-                    <p ref={sentinelRef} className="pagination-status" aria-live="polite">
-                        {isLoadingMore ? 'コメントの続きを読み込んでいます…' : ''}
-                    </p>
-                )}
-            </section>
+            <div className="comment-thread">
+                {currentUser && !data.ply.deleted ? (
+                    <CommentComposer key={data.ply.id} endpoint={`/api/plys/${encodeURIComponent(data.ply.id)}/comments`} onPosted={loadPly} />
+                ) : <p>コメントするにはログインが必要です。</p>}
+                <section className="comment-list" aria-labelledby="comments-title">
+                    <h2 id="comments-title">コメント</h2>
+                    {data.comments.length === 0
+                        ? <p>まだコメントはありません。</p>
+                        : data.comments.map((comment) => (
+                            <PlyCommentView
+                                key={comment.id}
+                                comment={comment}
+                                canReact={currentUser !== null}
+                                canModerate={currentUser?.is_moderator === true}
+                                onReactionChanged={(reactions) => updateCommentReaction(comment.id, reactions)}
+                                onDeleted={() => updateComment(comment.id, (current) => currentUser?.is_moderator
+                                    ? { ...current, deleted: true, is_owner: false, attachments: [], reactions: { good: 0, bad: 0, current: null } }
+                                    : null)}
+                                onAttachmentsDeleted={(ids) => updateComment(comment.id, (current) => {
+                                    const removed = new Set(ids);
+                                    return { ...current, attachments: current.attachments.filter((attachment) => !removed.has(attachment.id)) };
+                                })}
+                            />
+                        ))}
+                    {data.has_more && (
+                        <p ref={sentinelRef} className="pagination-status" aria-live="polite">
+                            {isLoadingMore ? 'コメントの続きを読み込んでいます…' : ''}
+                        </p>
+                    )}
+                </section>
+            </div>
         </main>
     );
 }

@@ -26,7 +26,8 @@
     color-scheme: dark;
     font-family: sans-serif;
     color: white;
-    background: black;
+    background: var(--color-page-background);
+    --color-page-background: black;
     --color-text: white;
     --color-border: #aaa;
     --color-board: #333;

@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import csrfToken from '../lib/csrfToken';
 import AttachmentPicker from './AttachmentPicker';
-import Modal from './Modal';
 
 type Props = {
     endpoint: string;
@@ -52,18 +51,20 @@ export default function CommentComposer({ endpoint, onPosted }: Props) {
     };
 
     return (
-        <>
-            <button type="button" aria-haspopup="dialog" disabled={posting} onClick={() => setOpen(true)}>コメントを書く</button>
-            <Modal isOpen={open} title="コメントを投稿" onClose={close}>
+        <div className="comment-composer">
+            {open ? (
                 <form className="ply-form" onSubmit={submit}>
                     <label htmlFor="comment-body">コメント</label>
                     <AttachmentPicker inputId="comment-attachments" disabled={posting} onChange={setAttachments}>
-                        <textarea id="comment-body" name="body" required maxLength={2000} rows={5} disabled={posting} />
+                        <textarea id="comment-body" name="body" required maxLength={2000} rows={5} disabled={posting} autoFocus />
                     </AttachmentPicker>
                     {error && <p className="field-error">{error}</p>}
                     <button type="submit" disabled={posting}>{posting ? '投稿中…' : '投稿する'}</button>
+                    <button type="button" className="close" disabled={posting} onClick={close}>閉じる</button>
                 </form>
-            </Modal>
-        </>
+            ) : (
+                <button type="button" disabled={posting} onClick={() => setOpen(true)}>コメントを書く</button>
+            )}
+        </div>
     );
 }

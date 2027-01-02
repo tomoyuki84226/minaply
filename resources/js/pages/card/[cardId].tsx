@@ -199,7 +199,7 @@ export default function CardPage() {
             {(card.image_url || card.description) && (
                 <LinkCardView card={card} href={card.url} showHeading={false} />
             )}
-            {currentUser ? (
+            {currentUser && (
                 <section className="ply-entry" aria-labelledby="ply-entry-title">
                     <h2 id="ply-entry-title">あなたの評価</h2>
                     <CardRating cardId={card.id} rating={rating} onChanged={(value, summary) => {
@@ -217,36 +217,40 @@ export default function CardPage() {
                             return updated;
                         });
                     }} />
-                    <CommentComposer key={card.id} endpoint={`/api/cards/${encodeURIComponent(card.id)}/plys`} onPosted={loadPlys} />
                 </section>
-            ) : <p>評価やコメントをするにはログインが必要です。</p>}
-            <section className="ply-list" aria-labelledby="plys-title">
-                <h2 id="plys-title">ply</h2>
-                {plys.length === 0
-                    ? <p>まだplyはありません。</p>
-                    : plys.map((ply) => (
-                        <PlyView
-                            key={ply.id}
-                            ply={ply}
-                            to={`/ply/${encodeURIComponent(ply.id)}`}
-                            canReact={currentUser !== null}
-                            canModerate={currentUser?.is_moderator === true}
-                            onReactionChanged={(reactions) => updatePlyReaction(ply.id, reactions)}
-                            onDeleted={() => updatePly(ply.id, (current) => currentUser?.is_moderator
-                                ? { ...current, deleted: true, is_owner: false, attachments: [], reactions: { good: 0, bad: 0, current: null } }
-                                : null)}
-                            onAttachmentsDeleted={(ids) => updatePly(ply.id, (current) => {
-                                const removed = new Set(ids);
-                                return { ...current, attachments: current.attachments.filter((attachment) => !removed.has(attachment.id)) };
-                            })}
-                        />
-                    ))}
-                {plyData?.has_more && (
-                    <p ref={sentinelRef} className="pagination-status" aria-live="polite">
-                        {isLoadingMore ? '続きを読み込んでいます…' : ''}
-                    </p>
-                )}
-            </section>
+            )}
+            <div className="comment-thread">
+                {currentUser ? (
+                    <CommentComposer key={card.id} endpoint={`/api/cards/${encodeURIComponent(card.id)}/plys`} onPosted={loadPlys} />
+                ) : <p>評価やコメントをするにはログインが必要です。</p>}
+                <section className="ply-list" aria-labelledby="plys-title">
+                    <h2 id="plys-title">ply</h2>
+                    {plys.length === 0
+                        ? <p>まだplyはありません。</p>
+                        : plys.map((ply) => (
+                            <PlyView
+                                key={ply.id}
+                                ply={ply}
+                                to={`/ply/${encodeURIComponent(ply.id)}`}
+                                canReact={currentUser !== null}
+                                canModerate={currentUser?.is_moderator === true}
+                                onReactionChanged={(reactions) => updatePlyReaction(ply.id, reactions)}
+                                onDeleted={() => updatePly(ply.id, (current) => currentUser?.is_moderator
+                                    ? { ...current, deleted: true, is_owner: false, attachments: [], reactions: { good: 0, bad: 0, current: null } }
+                                    : null)}
+                                onAttachmentsDeleted={(ids) => updatePly(ply.id, (current) => {
+                                    const removed = new Set(ids);
+                                    return { ...current, attachments: current.attachments.filter((attachment) => !removed.has(attachment.id)) };
+                                })}
+                            />
+                        ))}
+                    {plyData?.has_more && (
+                        <p ref={sentinelRef} className="pagination-status" aria-live="polite">
+                            {isLoadingMore ? '続きを読み込んでいます…' : ''}
+                        </p>
+                    )}
+                </section>
+            </div>
         </main>
     );
 }

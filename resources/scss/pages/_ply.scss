@@ -5,6 +5,10 @@
     overflow-wrap: anywhere;
     padding-block: 2rem 7rem;
 
+    .comment-composer {
+        top: var(--site-header-height, 0px);
+    }
+
     > h1 {
         overflow-wrap: anywhere;
 
@@ -18,12 +22,5 @@
                 vertical-align: middle;
             }
         }
-    }
-
-    > .comment-entry,
-    > .comment-list {
-        display: flex;
-        flex-direction: column;
-        gap: 1rem;
     }
 }
