@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\UpdateContentReactionRequest;
-use App\Models\ContentReaction;
 use App\Models\Ply;
 use App\Models\PlyComment;
 use App\Models\User;
@@ -29,38 +28,32 @@ class ContentReactionController extends Controller
         /** @var string|null $reaction */
         $reaction = $request->validated()['reaction'];
 
-        db_transaction(function (string $connection) use ($user, $targetColumn, $targetId, $reaction): void {
+        $counts = db_transaction(function (string $connection) use ($user, $targetColumn, $targetId, $reaction) {
             $query = DB::connection($connection)->table('content_reactions')
                 ->where('user_id', $user->id)
                 ->where($targetColumn, $targetId);
 
             if ($reaction === null) {
                 $query->delete();
-
-                return;
+            } else {
+                $now = now();
+                DB::connection($connection)->table('content_reactions')->upsert([[
+                    'user_id' => $user->id,
+                    'ply_id' => $targetColumn === 'ply_id' ? $targetId : null,
+                    'ply_comment_id' => $targetColumn === 'ply_comment_id' ? $targetId : null,
+                    'reaction' => $reaction,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]], ['user_id', $targetColumn], ['reaction', 'updated_at']);
             }
 
-            $now = now();
-            DB::connection($connection)->table('content_reactions')->upsert([[
-                'user_id' => $user->id,
-                'ply_id' => $targetColumn === 'ply_id' ? $targetId : null,
-                'ply_comment_id' => $targetColumn === 'ply_comment_id' ? $targetId : null,
-                'reaction' => $reaction,
-                'created_at' => $now,
-                'updated_at' => $now,
-            ]], ['user_id', $targetColumn], ['reaction', 'updated_at']);
+            $target = $targetColumn === 'ply_id' ? Ply::on($connection) : PlyComment::on($connection);
+            return $target->whereKey($targetId)->firstOrFail(['good_reactions_count', 'bad_reactions_count']);
         });
 
-        $counts = ContentReaction::query()
-            ->select(['reaction'])
-            ->selectRaw('count(*) as aggregate')
-            ->where($targetColumn, $targetId)
-            ->groupBy('reaction')
-            ->pluck('aggregate', 'reaction');
-
         return response()->json([
-            'good' => (int) ($counts['good'] ?? 0),
-            'bad' => (int) ($counts['bad'] ?? 0),
+            'good' => (int) $counts->good_reactions_count,
+            'bad' => (int) $counts->bad_reactions_count,
             'current' => $reaction,
         ]);
     }

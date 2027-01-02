@@ -60,7 +60,7 @@ class PlyController extends Controller
             ->select(['id', 'ply_id', 'link_card_id', 'user_id', 'body', 'created_at', 'deleted_at'])
             ->where('link_card_id', $linkCard->id)
             ->with($relations)
-            ->withCount(['comments', ...$this->listing->reactionCountRelations()])
+            ->addSelect(['comments_count', 'good_reactions_count', 'bad_reactions_count'])
             ->orderByDesc('created_at')
             ->orderByDesc('id');
 
@@ -116,7 +116,6 @@ class PlyController extends Controller
                 ->where('user_id', $currentUser->id);
         }
         $ply->load($plyRelations);
-        $ply->loadCount(['comments', ...$this->listing->reactionCountRelations()]);
 
         $rating = LinkCardRating::query()
             ->where('link_card_id', $ply->link_card_id)
@@ -137,7 +136,7 @@ class PlyController extends Controller
             ->select(['id', 'comment_id', 'ply_id', 'user_id', 'body', 'created_at', 'deleted_at'])
             ->where('ply_id', $ply->id)
             ->with($commentRelations)
-            ->withCount($this->listing->reactionCountRelations())
+            ->addSelect(['good_reactions_count', 'bad_reactions_count'])
             ->orderBy('created_at')
             ->orderBy('id');
 

@@ -32,8 +32,7 @@ class PlyListing
         $plyQuery = Ply::query()
             ->select(['id', 'ply_id', 'link_card_id', 'user_id', 'body', 'created_at', 'deleted_at'])
             ->with($relations)
-            ->withCount('comments')
-            ->withCount($this->reactionCountRelations())
+            ->addSelect(['comments_count', 'good_reactions_count', 'bad_reactions_count'])
             ->orderByDesc('created_at')
             ->orderByDesc('id');
 
@@ -151,15 +150,6 @@ class PlyListing
             'height' => $attachment->height,
             'duration_ms' => $attachment->duration_ms,
             'status' => $attachment->status,
-        ];
-    }
-
-    /** @return array<string, callable> */
-    public function reactionCountRelations(): array
-    {
-        return [
-            'reactions as good_reactions_count' => fn ($query) => $query->where('reaction', 'good'),
-            'reactions as bad_reactions_count' => fn ($query) => $query->where('reaction', 'bad'),
         ];
     }
 

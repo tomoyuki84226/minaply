@@ -60,6 +60,9 @@ return new class extends Migration
         Schema::create('plys', function (Blueprint $table) {
             $table->id();
             $table->string('ply_id', 22)->unique();
+            $table->bigInteger('comments_count')->default(0);
+            $table->bigInteger('good_reactions_count')->default(0);
+            $table->bigInteger('bad_reactions_count')->default(0);
             $table->foreignId('link_card_id')->constrained()->cascadeOnDelete();
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
             $table->foreignId('post_request_context_id')->nullable()->constrained()->nullOnDelete();
@@ -99,6 +102,8 @@ return new class extends Migration
         Schema::create('ply_comments', function (Blueprint $table) {
             $table->id();
             $table->string('comment_id', 22)->unique();
+            $table->bigInteger('good_reactions_count')->default(0);
+            $table->bigInteger('bad_reactions_count')->default(0);
             $table->foreignId('ply_id')->constrained('plys')->cascadeOnDelete();
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
             $table->foreignId('post_request_context_id')->nullable()->constrained()->nullOnDelete();
@@ -149,6 +154,57 @@ return new class extends Migration
             $table->softDeletes();
         });
 
+        $this->installCountTriggers();
+    }
+
+    public function installCountTriggers(): void
+    {
+        $this->createCountTriggers('ply_comments', 'ply_id, deleted_at',
+            'OLD.ply_id = NEW.ply_id AND (OLD.deleted_at IS NULL) = (NEW.deleted_at IS NULL)',
+            fn (string $row, string $sign) => "
+                UPDATE plys SET comments_count = comments_count $sign 1
+                WHERE id = $row.ply_id AND $row.deleted_at IS NULL;"
+        );
+        $this->createCountTriggers('content_reactions', 'ply_id, ply_comment_id, reaction',
+            'COALESCE(OLD.ply_id, 0) = COALESCE(NEW.ply_id, 0)
+             AND COALESCE(OLD.ply_comment_id, 0) = COALESCE(NEW.ply_comment_id, 0)
+             AND OLD.reaction = NEW.reaction',
+            function (string $row, string $sign): string {
+                $sql = '';
+                foreach (['plys' => 'ply_id', 'ply_comments' => 'ply_comment_id'] as $table => $key) {
+                    $sql .= "
+                        UPDATE $table SET
+                            good_reactions_count = good_reactions_count $sign CASE WHEN $row.reaction = 'good' THEN 1 ELSE 0 END,
+                            bad_reactions_count = bad_reactions_count $sign CASE WHEN $row.reaction = 'bad' THEN 1 ELSE 0 END
+                        WHERE id = $row.$key;";
+                }
+                return $sql;
+            }
+        );
+    }
+
+    private function createCountTriggers(string $table, string $columns, string $unchanged, Closure $delta): void
+    {
+        $remove = $delta('OLD', '-');
+        $add = $delta('NEW', '+');
+        $name = "maintain_{$table}_counts";
+        if (DB::getDriverName() === 'sqlite') {
+            DB::unprepared("CREATE TRIGGER {$name}_insert AFTER INSERT ON $table BEGIN $add END");
+            DB::unprepared("CREATE TRIGGER {$name}_delete AFTER DELETE ON $table BEGIN $remove END");
+            DB::unprepared("CREATE TRIGGER {$name}_update AFTER UPDATE OF $columns ON $table
+                WHEN NOT ($unchanged) BEGIN $remove $add END");
+            return;
+        }
+
+        DB::unprepared("CREATE FUNCTION $name() RETURNS trigger LANGUAGE plpgsql AS \$fn\$
+            BEGIN
+                IF TG_OP = 'UPDATE' AND ($unchanged) THEN RETURN NULL; END IF;
+                IF TG_OP <> 'INSERT' THEN $remove END IF;
+                IF TG_OP <> 'DELETE' THEN $add END IF;
+                RETURN NULL;
+            END; \$fn\$");
+        DB::unprepared("CREATE TRIGGER $name AFTER INSERT OR DELETE OR UPDATE OF $columns ON $table
+            FOR EACH ROW EXECUTE FUNCTION $name()");
     }
 
     public function down(): void
@@ -156,6 +212,10 @@ return new class extends Migration
         Schema::dropIfExists('ply_comment_attachments');
         Schema::dropIfExists('content_reactions');
         Schema::dropIfExists('ply_comments');
+        if (DB::getDriverName() === 'pgsql') {
+            DB::statement('DROP FUNCTION maintain_content_reactions_counts()');
+            DB::statement('DROP FUNCTION maintain_ply_comments_counts()');
+        }
         Schema::dropIfExists('ply_attachments');
         Schema::dropIfExists('plys');
         Schema::dropIfExists('post_request_contexts');
