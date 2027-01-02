@@ -18,9 +18,12 @@
         > * {
             width: 98%;
             margin: 0 auto 1em auto;
-            > * > * {
+            > * > :where(:not(.ply-view, .ply-comment-view)) {
                 padding: 0 1%;
             }
+        }
+        :where(.ply-view, .ply-comment-view) > * > * {
+            padding: 0 1%;
         }
         article {
             border: solid 1px var(--color-border);
